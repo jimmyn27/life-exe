@@ -1,8 +1,9 @@
 import {interactionEmojis,interactionLabels} from './interactionText.ts';
-import {romanceOutcome} from './romance.ts';
 import {personAddress} from './personAddress.ts';
 import {seededRandom} from './family.ts';
 import {giftEffect,gifts} from './gifts.ts';
+import {playerHiddenStats} from './characterStats.ts';
+import {toSecondPerson} from './narration.ts';
 import type {LifeEvent} from './data';
 import type {Life} from './saves';
 import type {Person,RelationshipAction} from './relationships';
@@ -27,9 +28,10 @@ const pick=<T,>(items:T[],random:()=>number)=>items[Math.floor(random()*items.le
 const genderText=(text:string,person:Person)=>{const female=person.gender==='Female';return text.replace(/\bthem\b/gi,match=>match[0]===match[0].toUpperCase()?(female?'Her':'Him'):(female?'her':'him')).replace(/\btheir\b/gi,match=>match[0]===match[0].toUpperCase()?(female?'Her':'His'):(female?'her':'his')).replace(/\bthey\b/gi,match=>match[0]===match[0].toUpperCase()?(female?'She':'He'):(female?'she':'he'));};
 export function reaction(life:Life,person:Person,action:RelationshipAction,giftId?:string){
  const random=seededRandom(`${life.id}:${person.id}:${life.age}:${action}:${life.log.length}:response`),sample=random(),relationship=person.strength;
- let value=Math.max(0,Math.min(100,Math.round(relationship*.65+sample*35))),delta=0;
- if(action==='Conversation'){value=Math.max(0,Math.min(100,Math.round(relationship*.45+sample*55)));delta=-5+Math.round(value*.15);}
- else if(action==='Flirt'){value=Math.max(0,Math.min(100,Math.round(life.stats.Charisma*.65+relationship*.25+sample*10)));delta=-10+Math.round(value*.35);}
+ const crazyNoise=(random()-.5)*person.hiddenStats.Craziness*.3;
+ let value=Math.max(0,Math.min(100,Math.round(relationship*.65+sample*35+crazyNoise))),delta=0;
+ if(action==='Conversation'){value=Math.max(0,Math.min(100,Math.round(relationship*.45+sample*55+crazyNoise)));delta=-5+Math.round(value*.15);}
+ else if(action==='Flirt'){value=Math.max(0,Math.min(100,Math.round(life.stats.Appearance*.45+playerHiddenStats(life).Charisma*.25+relationship*.2+sample*10+crazyNoise)));delta=-10+Math.round(value*.35);}
  else if(action==='Suck up')delta=-10+Math.round(value*.3);else if(action==='Compliment')delta=Math.round(value*.25);
  const topics=life.age<6?childTopics:olderTopics;
  const rawText=action==='Suck up'?`You told ${personAddress(person)} their class is your favorite.`:action==='Compliment'?pick(compliments,random).replace('NAME',personAddress(person)):action==='Conversation'?`You and ${personAddress(person)} talked about ${pick(topics,random)}.`:action==='Flirt'?`You flirted with ${personAddress(person)}.`:'';
@@ -38,25 +40,23 @@ export function reaction(life:Life,person:Person,action:RelationshipAction,giftI
  return {delta,value,text};
 }
 export function interactionResult(before:Life,after:Life,person:Person,action:RelationshipAction,giftId?:string,invited=false):InteractionResult{
- const romance=romanceOutcome(before,person,action),response=reaction(before,person,action,giftId),change=(after.relationships?.[person.id]?.strength??person.strength)-person.strength;
- const repeated=['Compliment','Conversation','Flirt','Gift','Suck up','Spend time'].includes(action)&&before.relationships?.[person.id]?.usedAge===before.age&&before.relationships[person.id].usedActions?.includes(action),hasBar=['Compliment','Conversation','Gift','Suck up','Flirt'].includes(action),pronoun=person.gender==='Female'?'Her':'His';
+ const response=reaction(before,person,action,giftId),change=(after.relationships?.[person.id]?.strength??person.strength)-person.strength;
+ const repeated=['Gift','Suck up','Spend time'].includes(action)&&before.relationships?.[person.id]?.usedAge===before.age&&before.relationships[person.id].usedActions?.includes(action),hasBar=['Gift','Suck up'].includes(action),pronoun=person.gender==='Female'?'Her':'His';
  const log=after.log.at(-1)?.text??'';let followUp:LifeEvent|undefined;const sameAgeGroup=(before.age<18)===(person.age<18),dating=Object.values(after.relationships??{}).some(r=>r.status==='dating'),followRandom=seededRandom(`${before.id}:${person.id}:${before.age}:${action}:${before.log.length}:follow-up`)();
- if(action==='Compliment'&&response.value>75&&followRandom<(response.value-75)/100){const subject=person.gender==='Female'?'She':'He';followUp={category:'Compliment',title:`A compliment from ${person.name}`,text:`${subject} told you that you have a wonderful personality.`,acknowledge:true,choices:[{label:'OK',hint:'',outcome:`${person.name} complimented me.`,effect:{Happiness:10}}]};}
  if(action==='Insult'&&followRandom<.25)followUp={category:'Insult',title:`${person.name} insulted you`,text:`${person.name.split(' ')[0]} called you an annoying loser.`,acknowledge:true,choices:[{label:'OK',hint:'',outcome:`${person.name} insulted me back.`,effect:{Happiness:-10}}]};
- if(action==='Flirt'&&response.value===100&&sameAgeGroup){const kind=followRandom<.25?(before.age>=18?'hook':null):followRandom<.35?'date':null;if(kind&&(kind!=='date'||!dating)){const label=kind==='date'?'Ask out':'Hook up';followUp={category:'Invitation',title:kind==='date'?'An invitation to date':'An invitation',text:kind==='date'?`${person.name} asks if you would like to be ${person.gender==='Female'?'her':'his'} ${before.family?.gender==='Female'?'girlfriend':'boyfriend'}.`:`${person.name} asks if you would like to hook up.`,choices:[{label:'Accept',hint:'',outcome:'',relationship:{id:person.id,action:label,invited:true}},{label:'Decline politely',hint:'',outcome:`I declined ${person.name}'s invitation.`,relationshipResponse:{id:person.id,accept:false}}]};}}
- const standardText=hasBar?response.text:log.replace(/^I was /,'You were ').replace(/^I /,'You ').replace(/my /g,'your ').replace(/We /g,'You both ').replace(/our relationship/g,'your relationship').replace(/my friendship/g,'your friendship');
+ const standardText=hasBar?response.text:toSecondPerson(log);
  const repeatRandom=seededRandom(`${before.id}:${person.id}:${before.age}:${action}:${before.log.length}:repeat-text`),text=genderText(repeated&&repeatedLines[action]?.length?pick(repeatedLines[action]!,repeatRandom):standardText,person),target=personAddress(person,'label');
  const titles:Record<RelationshipAction,string[]>={
   'Break up':[`Breaking up with ${target}`,`Ending things with ${target}`,'A difficult goodbye','Going separate ways','The end of a relationship'],
   Befriend:[`A new friendship with ${target}`,`Reaching out to ${target}`,'Becoming friends','Making a new connection',`Getting to know ${target}`],
   'Ask for money':[`Asking ${target} for money`,'A request for help','Could you spare some money?','Needing a little help','Making a financial request'],
-  'Ask out':[`Asking ${target} out`,`Taking a chance with ${target}`,'A romantic question','Putting my heart on the line','An invitation for two'],
+  'Ask out':[`Asking ${target} out`,`Taking a chance with ${target}`,'A romantic question','Putting your heart on the line','An invitation for two'],
   Compliment:[`A compliment for ${target}`,`A kind word for ${target}`,`Making ${target} smile`,'Something nice to say','Brightening their day','Giving credit where it is due','A thoughtful observation','Sharing some appreciation'],
   Conversation:[`A conversation with ${target}`,`Catching up with ${target}`,`Talking with ${target}`,'Finding something to talk about','A good chat','Exchanging thoughts','A moment to connect','Talking things through','Sharing stories','A lively discussion','Passing the time together','Seeing eye to eye'],
   Flirt:[`Flirting with ${target}`,'Turning on the charm',`A playful moment with ${target}`,'Testing the waters','A little chemistry'],
   Gift:[`A gift for ${target}`,`A little something for ${target}`,`Giving ${target} a present`,'A thoughtful gesture','Something wrapped with care'],
   'Hook up':[`A private moment with ${target}`,`Getting closer to ${target}`,`A night with ${target}`,'Taking a chance together','A mutual attraction'],
-  Insult:[`An argument with ${target}`,`Harsh words for ${target}`,'Losing my temper','Crossing a line','Words that sting'],
+  Insult:[`An argument with ${target}`,`Harsh words for ${target}`,'Losing your temper','Crossing a line','Words that sting'],
   'Make love':[`An intimate moment with ${target}`,`Getting closer to ${target}`,`Time alone with ${target}`,'A private evening together','Sharing intimacy'],
   'Spend time':[`Time with ${target}`,`A day with ${target}`,'Enjoying each other’s company','Making time for each other','A shared afternoon','Out and about together','A welcome break together','Catching up in person','A little quality time','Making another memory','A relaxed day together','An outing to remember'],
   Unfriend:[`Ending a friendship with ${target}`,'Going separate ways','No longer friends','Cutting ties','Leaving a friendship behind'],
@@ -64,6 +64,6 @@ export function interactionResult(before:Life,after:Life,person:Person,action:Re
   Disrespect:[`Disrespecting ${target}`,`Talking back to ${target}`,`Challenging ${target}`,'Showing no respect','A serious confrontation'],
   'Suck up':[`Trying to impress ${target}`,`Winning ${target} over`,'Looking for approval','Laying on the praise','Trying to become the favorite']
  };
- const titlePool=titles[action]??[`${interactionLabels[action]} with ${target}`],offset=Math.floor(seededRandom(`${before.id}:${person.id}:${action}:title-offset`)()*titlePool.length),title=genderText(titlePool[(offset+before.log.length)%titlePool.length],person);
- return {title,icon:interactionEmojis[action],text,change,...(followUp?{followUp}:{}),...(['Hook up','Make love'].includes(action)&&(romance.accepted||invited)&&!repeated?{bars:[{label:'Your Enjoyment',value:romance.yourEnjoyment},{label:`${pronoun} Enjoyment`,value:romance.theirEnjoyment}]}:{}),...(hasBar&&!repeated?{meter:{label:`${pronoun} ${action==='Conversation'?'agreement':action==='Flirt'?'receptiveness':'appreciation'}`,value:response.value}}:{})};
+ const title=interactionLabels[action];
+ return {title,icon:interactionEmojis[action],text,change,...(followUp?{followUp}:{}),...(hasBar&&!repeated?{meter:{label:`${pronoun} appreciation`,value:response.value}}:{})};
 }

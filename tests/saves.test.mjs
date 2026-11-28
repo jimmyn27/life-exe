@@ -4,7 +4,7 @@ import { SAVE_KEY, clearPrototypeSaves, emptyStore, parseStore, persistStore, lo
 import { eventForAge } from '../src/lifeEvents.ts';
 import {childhoodEventPools} from '../src/childhoodEvents.ts';
 
-const life = (id = 'alex') => ({ id, name: id, city: 'Toronto', age: 18, birthYear: 2000, balance: 2450, stats: { Health: 94, Happiness: 82, Intelligence: 76, Charisma: 68 }, log: [{ age: 0, tag: 'LIFE', text: 'Born in Toronto.' }] });
+const life = (id = 'alex') => ({ id, name: id, city: 'Toronto', age: 18, birthYear: 2000, balance: 2450, stats:{Health:94,Happiness:82,Appearance:68 ,Intelligence:76},hiddenStats:{Athleticism:50,Charisma:68 ,Creativity:50,Discipline:50,Fertility:50,Karma:50},log: [{ age: 0, tag: 'LIFE', text: 'Born in Toronto.' }] });
 function storage() { const values = new Map(); return { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) }; }
 
 test('saving and reloading multiple characters preserves each life and active character', () => {
@@ -56,7 +56,7 @@ test('unreadable previous saves are backed up before replacement', () => {
 
 test('inconsistent and out-of-range save data is rejected', () => {
   for (const invalid of [
-    { version: 2, activeId: null, lives: [] },
+    { version: 99, activeId: null, lives: [] },
     { version: 1, activeId: 'missing', lives: [life()] },
     { version: 1, activeId: 'alex', lives: [life(), life()] },
     upsertLife(emptyStore(), { ...life(), age: -1 }),
@@ -65,9 +65,9 @@ test('inconsistent and out-of-range save data is rejected', () => {
   ]) assert.throws(() => parseStore(JSON.stringify(invalid)));
 });
 
-test('life dates follow age and every year after restart has a valid event', () => {
+test('life dates and authored youth milestones remain available without recurring adult events', () => {
   assert.equal(lifeDate({ ...life(), age: 19 }), '01/01/2019');
-  for (let age = 0; age <= 150; age++) {
+  for (let age = 0; age < 18; age++) {
     const event = eventForAge(age);
     assert.ok(event.title && event.choices.length);
     assert.ok(event.choices.every(choice => choice.label && choice.outcome));
@@ -75,6 +75,8 @@ test('life dates follow age and every year after restart has a valid event', () 
   assert.ok(childhoodEventPools[1].some(event=>event.title===eventForAge(1).title));
   assert.equal(eventForAge(8).title, 'Choosing a hobby');
   assert.equal(eventForAge(14).title, 'Starting high school');
+  assert.equal(eventForAge(18),undefined);
+  assert.equal(eventForAge(80),undefined);
 });
 
  test('first and last names persist separately and survive restart', () => {
@@ -86,11 +88,11 @@ test('life dates follow age and every year after restart has a valid event', () 
    assert.equal(restartLife(loaded).lastName, 'van Dijk');
    assert.throws(() => parseStore(JSON.stringify(upsertLife(emptyStore(), {...current, lastName:undefined}))));
  });
- test('legacy names split on load without losing multiword surnames', () => {
+ test('current saves do not attempt legacy name conversion', () => {
    const disk = storage(); const current = { ...life(), name: 'Jamie van Dijk' };
    persistStore(disk, upsertLife(emptyStore(), current));
-   assert.equal(loadStore(disk).lives[0].firstName, 'Jamie');
-   assert.equal(loadStore(disk).lives[0].lastName, 'van Dijk');
+   assert.equal(loadStore(disk).lives[0].firstName, undefined);
+   assert.equal(loadStore(disk).lives[0].lastName, undefined);
  });
 
 test('prototype reset removes old saves and backups while retaining new playtest saves', () => {
@@ -102,9 +104,19 @@ test('prototype reset removes old saves and backups while retaining new playtest
   assert.equal(values.get('other-site-data'), 'keep');
 });
 
-test('legacy Appearance saves upgrade to Charisma and yearly activities reset on restart',()=>{
- const disk=storage(),legacy={...life(),stats:{Health:94,Happiness:82,Intelligence:76,Appearance:68},activityActions:{age:18,ids:['book','walk']}};
- disk.setItem(SAVE_KEY,JSON.stringify(upsertLife(emptyStore(),legacy)));
- const loaded=loadStore(disk).lives[0];assert.equal(loaded.stats.Charisma,68);assert.equal('Appearance' in loaded.stats,false);assert.deepEqual(loaded.activityActions.ids,['book','walk']);assert.equal(restartLife(loaded).activityActions,undefined);
+test('current visible and hidden stats save while yearly activities reset on restart',()=>{
+ const disk=storage(),current={...life(),activityActions:{age:18,ids:['book','walk']}};
+ disk.setItem(SAVE_KEY,JSON.stringify(upsertLife(emptyStore(),current)));
+ const loaded=loadStore(disk).lives[0];assert.equal(loaded.stats.Appearance,68);assert.equal(loaded.hiddenStats.Charisma,68);assert.deepEqual(loaded.activityActions.ids,['book','walk']);assert.equal(restartLife(loaded).activityActions,undefined);
  assert.throws(()=>parseStore(JSON.stringify(upsertLife(emptyStore(),{...life(),activityActions:{age:18,ids:['book','book']}}))));
+});
+test('safe-sex encounters preserve pairing and pregnancy targets',()=>{
+ const encounter={age:18,partnerId:'partner',action:'Make love',scenario:2,pairing:'female-male',protection:'withdrawal',pregnancyRisk:true,pregnancyTarget:'player',stdRisk:false,withdrawalSucceeded:false};
+ const current={...life(),sexualEncounters:[encounter]},loaded=parseStore(JSON.stringify(upsertLife(emptyStore(),current))).lives[0];assert.deepEqual(loaded.sexualEncounters,[encounter]);
+ const invalid={...life(),sexualEncounters:[{...encounter,pairing:'male-male',pregnancyTarget:'player'}]};assert.throws(()=>parseStore(JSON.stringify(upsertLife(emptyStore(),invalid))));
+ assert.throws(()=>parseStore(JSON.stringify(upsertLife(emptyStore(),{...life(),sexualEncounters:[{...encounter,action:'Cuddle'}]}))));
+});
+test('critical social lockouts persist and validate',()=>{
+ const current={...life(),relationships:{partner:{strength:20,status:'friend',stats:{Health:50,Happiness:50,Appearance:50,Intelligence:50},blockedAge:18,blockedActions:['Ask out','Hook up']}}},loaded=parseStore(JSON.stringify(upsertLife(emptyStore(),current))).lives[0];assert.deepEqual(loaded.relationships.partner.blockedActions,['Ask out','Hook up']);
+ assert.throws(()=>parseStore(JSON.stringify(upsertLife(emptyStore(),{...current,relationships:{partner:{...current.relationships.partner,blockedActions:['Compliment']}}}))));
 });

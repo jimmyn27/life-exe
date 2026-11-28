@@ -16,7 +16,6 @@ test('opening and focusing another section keeps existing windows open', () => {
   const opened = activateWindow(activateWindow(desktop, 'Life'), 'Messenger');
   assert.equal(opened.Command.status, 'open');
   assert.equal(opened.Life.status, 'open');
-  assert.equal(opened.Explorer.status, 'closed');
   assert.equal(opened.Messenger.status, 'open');
   assert.ok(opened.Messenger.z > opened.Command.z);
   const focused = activateWindow(opened, 'Command');
@@ -80,7 +79,6 @@ test('initial windows stay inside both desktop and small-screen bounds', () => {
     for (const window of Object.values(desktop)) inside(window, area);
     assert.equal(desktop.Command.status, 'open');
     assert.equal(desktop.Life.status, 'closed');
-    assert.equal(desktop.Explorer.status, 'closed');
   }
 });
 

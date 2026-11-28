@@ -1,34 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cities, states, cityOptions, cityById, resolveCity, displayCity, regionalProfile, unitedStates, benefits, retirementSystems, US_SNAPSHOT, sources } from '../src/catalogs/us/index.ts';
-import { careers, positions, partTimeJobs, industries, salaryRangeForPosition, matchesCareerMajor, careerMajorFit, meetsPositionEducation } from '../src/catalogs/us/careers.ts';
+import { careers, positions, partTimeJobs, industries, salaryRangeForPosition, meetsPositionEducation } from '../src/catalogs/us/careers.ts';
 import { majors, credentials, trainingPrograms, institutionTypes, educationFundingTypes, communityCollegePrograms, associateMajorIds, certificateMajorIds } from '../src/catalogs/us/education.ts';
 import { namePool, cityLifeSeeds, healthcareCoverageTypes } from '../src/catalogs/us/lifeContent.ts';
 import { emptyStore, upsertLife, persistStore, loadStore, parseStore, restartLife } from '../src/saves.ts';
 import { money } from '../src/money.ts';
 
 const unique = rows => assert.equal(new Set(rows).size, rows.length);
-test('community college awards open appropriate ranks without bypassing advanced education',()=>{
-  positions.forEach(position=>position.educationRoutes.forEach(route=>{
-    if(route.credentialId) assert.ok(credentials.some(row=>row.id===route.credentialId));
-    route.requiredMajorIds.forEach(id=>assert.ok(majors.some(row=>row.id===id)));
-    if(['associate','certificate'].includes(route.credentialId)) route.requiredMajorIds.forEach(id=>
-      assert.ok(communityCollegePrograms.some(program=>program.credentialId===route.credentialId && program.majorId===id)));
-  }));
-  const designCertificate=[{credentialId:'certificate',majorId:'graphic-design'}];
-  assert.equal(meetsPositionEducation('design-1',designCertificate),true);
-  assert.equal(meetsPositionEducation('design-2',designCertificate),false);
-  const computingAssociate=[{credentialId:'associate',majorId:'computing'}];
-  assert.equal(meetsPositionEducation('software-1',computingAssociate),true);
-  assert.equal(meetsPositionEducation('software-2',computingAssociate),false);
-  assert.equal(meetsPositionEducation('civil-engineering-1',[{credentialId:'associate',majorId:'engineering'}]),false);
-  assert.equal(meetsPositionEducation('teaching-1',[{credentialId:'certificate',majorId:'education'}]),false);
-  assert.equal(meetsPositionEducation('design-1',[{credentialId:'bachelor',majorId:'biology'},...designCertificate]),true);
-  assert.equal(meetsPositionEducation('design-3',[{credentialId:'bachelor',majorId:'biology'},...designCertificate]),false);
-  assert.equal(meetsPositionEducation('office-1',[{credentialId:'ged'}]),true);
+test('workbook careers enforce the listed education level',()=>{
+  assert.equal(meetsPositionEducation('creative-arts-and-media-graphic-design-1',[{credentialId:'associate',majorId:'graphic-design'}]),true);
+  assert.equal(meetsPositionEducation('creative-arts-and-media-graphic-design-2',[{credentialId:'associate',majorId:'graphic-design'}]),false);
+  assert.equal(meetsPositionEducation('engineering-civil-engineering-1',[{credentialId:'associate',majorId:'engineering'}]),false);
+  assert.equal(meetsPositionEducation('sales-and-service-retail-1',[]),true);
+  assert.equal(meetsPositionEducation('sales-and-service-culinary-2',[{credentialId:'ged'}]),true);
+  assert.equal(meetsPositionEducation('healthcare-medicine-1',[{credentialId:'bachelor',majorId:'biology'}]),false);
+  assert.equal(meetsPositionEducation('healthcare-medicine-1',[{credentialId:'md',majorId:'biology'}]),true);
   assert.throws(()=>meetsPositionEducation('unknown',[]));
 });
-const life = city => ({ id:'us-test',name:'Jamie Morgan',firstName:'Jamie',lastName:'Morgan',city:city.name,locationId:city.id,catalogSnapshotId:US_SNAPSHOT.id,age:18,birthYear:2000,balance:500,stats:{Health:90,Happiness:80,Intelligence:70,Charisma:60},log:[] });
+const life = city => ({ id:'us-test',name:'Jamie Morgan',firstName:'Jamie',lastName:'Morgan',city:city.name,locationId:city.id,catalogSnapshotId:US_SNAPSHOT.id,age:18,birthYear:2000,balance:500,stats:{Health:90,Happiness:80,Appearance:60,Intelligence:70},hiddenStats:{Athleticism:50,Charisma:60,Creativity:50,Discipline:50,Fertility:50,Karma:50},log:[] });
 const storage = () => { const entries=new Map(); return { getItem:key=>entries.get(key)??null,setItem:(key,value)=>entries.set(key,value) }; };
 
 test('50 largest Census places have unique city labels, stable GEOIDs and valid hidden states', () => {
@@ -74,22 +64,19 @@ test('legacy US strings resolve only when their state and country match', () => 
   assert.equal(resolveCity('Seattle, Washington, Canada'),undefined);
 });
 
-test('career paths, education references, progression links and city flavor references are consistent', () => {
+test('career paths preserve workbook categories, ladders and city flavor references', () => {
   unique(careers.map(row=>row.id)); unique(positions.map(row=>row.id)); unique(majors.map(row=>row.id));
   unique(credentials.map(row=>row.id)); unique(trainingPrograms.map(row=>row.id));
   careers.forEach(career=>{
-    assert.ok(industries.includes(career.industryId));
-    if(career.usualCredentialId) assert.ok(credentials.some(row=>row.id===career.usualCredentialId));
-    [...career.requiredMajorIds,...career.preferredMajorIds].forEach(id=>assert.ok(majors.some(major=>major.id===id)));
-    unique(career.requiredMajorIds); unique(career.preferredMajorIds);
-    assert.equal(positions.filter(position=>position.careerId===career.id).length,3);
+    assert.ok(career.category);
+    assert.ok(career.positionIds.length>=1);
+    career.positionIds.forEach(id=>assert.ok(positions.some(position=>position.id===id&&position.careerId===career.id)));
   });
   positions.forEach(position=>{
     assert.ok(careers.some(career=>career.id===position.careerId));
-    if(position.nextPositionId) {
-      const next=positions.find(row=>row.id===position.nextPositionId);
-      assert.equal(next.careerId,position.careerId); assert.equal(next.rank,position.rank+1);
-    }
+    assert.ok(position.rank>=1);
+    assert.ok(position.education);
+    assert.ok(position.experience>=0);
   });
   cityLifeSeeds.forEach(seed=>{
     seed.cityNames.forEach(name=>assert.ok(resolveCity(name)));
@@ -123,58 +110,20 @@ test('postsecondary catalogs exclude trades and every retained credential has an
   assert.ok(!educationFundingTypes.includes('Private student loan'));
   institutionTypes.forEach(institution=>institution.credentials.forEach(id=>assert.ok(credentials.some(row=>row.id===id))));
   trainingPrograms.forEach(program=>assert.ok(institutionTypes.some(institution=>institution.credentials.includes(program.credentialId))));
-  for(const id of ['electrician','plumber','mechanic']) {
-    const career=careers.find(row=>row.id===id);
-    assert.equal(career.workplaceTrainingRequired,true);
-    assert.equal(career.usualCredentialId,'high-school');
-    assert.equal(career.requiredMajorIds.length,0);
-  }
-});
-
-test('career major requirements accept alternatives while preferences never block eligibility', () => {
-  assert.equal(matchesCareerMajor('civil-engineering',['engineering']),true);
-  assert.equal(matchesCareerMajor('civil-engineering',['architecture']),false);
-  assert.equal(matchesCareerMajor('design',['music']),false);
-  assert.equal(matchesCareerMajor('design',['graphic-design']),true);
-  assert.equal(matchesCareerMajor('design',['fine-arts']),true);
-  assert.equal(matchesCareerMajor('finance',['accounting-finance']),true);
-  assert.equal(matchesCareerMajor('finance',['economics']),true);
-  assert.equal(matchesCareerMajor('finance',['psychology']),false);
-  assert.equal(matchesCareerMajor('software',['information-technology']),true);
-  assert.equal(matchesCareerMajor('software',['mathematics']),true);
-  assert.equal(matchesCareerMajor('software',['not-real']),false);
-  assert.equal(matchesCareerMajor('nursing',['biology']),false);
-  assert.equal(matchesCareerMajor('nursing',['nursing']),true);
-  assert.equal(matchesCareerMajor('nursing',['business','nursing']),true);
-  assert.equal(matchesCareerMajor('nursing',[]),false);
-  assert.equal(matchesCareerMajor('retail',[]),true);
-  assert.deepEqual(careerMajorFit('marketing',['history']),{meetsRequirement:true,hasPreferredMajor:false});
-  assert.deepEqual(careerMajorFit('marketing',['marketing']),{meetsRequirement:true,hasPreferredMajor:true});
-  assert.equal(careerMajorFit('human-resources',['sociology']).hasPreferredMajor,true);
-  assert.equal(careerMajorFit('legal',['criminology']).hasPreferredMajor,true);
-  assert.equal(careerMajorFit('legal',['legal-studies']).hasPreferredMajor,false);
-  assert.equal(careerMajorFit('hospitality',['hospitality']).hasPreferredMajor,true);
-  assert.equal(matchesCareerMajor('hospitality',[]),true);
-  assert.equal(matchesCareerMajor('music',[]),true); assert.equal(matchesCareerMajor('dance',[]),true);
-  assert.equal(careers.find(row=>row.id==='nursing').usualCredentialId,'bachelor');
-  assert.equal(careers.find(row=>row.id==='it-support').usualCredentialId,'high-school');
-  assert.equal(careers.find(row=>row.id==='legal').usualCredentialId,'jd');
-  assert.equal(careers.find(row=>row.id==='medicine').usualCredentialId,'md');
-  assert.throws(()=>matchesCareerMajor('not-real',[]));
 });
 
 test('full-time salaries and part-time hourly wages are separate national pay models', () => {
-  assert.equal(positions.length,84); assert.equal(partTimeJobs.length,13);
+  assert.equal(positions.length,353); assert.equal(careers.length,126); assert.equal(partTimeJobs.length,13);
   positions.forEach(position=>{
-    assert.equal(position.employmentType,'full-time'); assert.equal(position.payBasis,'annual-salary');
+    assert.equal(position.weeklyHours,40);
     assert.equal(position.hourlyWageRange,undefined);
-    assert.deepEqual(salaryRangeForPosition(position.id),position.annualSalaryRange);
-    assert.ok(position.annualSalaryRange[0]<=position.annualSalaryRange[1]);
+    assert.deepEqual(salaryRangeForPosition(position.id),position.salaryRange);
+    assert.ok(position.salaryRange[0]<position.salaryRange[1]);
   });
   unique(partTimeJobs.map(row=>row.id));
   partTimeJobs.forEach(job=>{
     assert.equal(job.employmentType,'part-time'); assert.equal(job.payBasis,'hourly-wage');
-    assert.equal(job.annualSalaryRange,undefined); assert.ok(job.hourlyWageRange[0]>=unitedStates.employment.nationalHourlyMinimum);
+    assert.ok(job.hourlyWageRange[0]>=unitedStates.employment.nationalHourlyMinimum);
     assert.ok(job.hourlyWageRange[0]<=job.hourlyWageRange[1]);
     assert.ok(job.weeklyHoursRange[0]>0 && job.weeklyHoursRange[1]<40);
   });
@@ -211,13 +160,13 @@ test('US city IDs survive saving and restarting; mismatched/unknown IDs are reje
   }
 });
 
-test('known old US locations upgrade without moving unsupported legacy characters or changing balances', () => {
+test('current saves do not convert old location strings or change balances', () => {
   const disk=storage();
   const old={...life(cities[0]),locationId:undefined,catalogSnapshotId:undefined,city:'Seattle, Washington, United States'};
   const legacy={...old,id:'legacy',city:'Toronto, Ontario, Canada'};
   persistStore(disk,upsertLife(upsertLife(emptyStore(),old),legacy));
   const [upgraded,preserved]=loadStore(disk).lives;
-  assert.equal(upgraded.city,'Seattle'); assert.equal(regionalProfile(upgraded.locationId).state.id,'WA');
+  assert.equal(upgraded.city,old.city); assert.equal(upgraded.locationId,undefined);
   assert.equal(upgraded.balance,old.balance);
   assert.equal(preserved.city,legacy.city); assert.equal(preserved.locationId,undefined);
 });

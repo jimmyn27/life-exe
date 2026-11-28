@@ -28,7 +28,7 @@ test('family generation uses the distribution, retains single mothers, and saved
  const [mother,father]=family.parents,gap=father.ageAtBirth-mother.ageAtBirth;
  if(gap>0)fatherOlder++;else if(gap<0)motherOlder++;else same++;
  for(const parent of family.parents)assert.ok(parent.ageAtBirth >= (parent.education==='University'?23:18));
- const life={id:'pair'+i,name:'Sam Smith',city:'New York City',age:0,birthYear:2000,balance:0,stats:family.birthStats,family,log:[]};
+ const life={id:'pair'+i,name:'Sam Smith',city:'New York City',age:0,birthYear:2000,balance:0,stats:family.birthStats,hiddenStats:family.birthHiddenStats,family,log:[]};
  const loaded=parseStore(JSON.stringify(upsertLife(emptyStore(),life))).lives[0];
  assert.deepEqual(loaded.family.parents,family.parents);assert.deepEqual(restartLife(loaded).family.parents,family.parents);
  }

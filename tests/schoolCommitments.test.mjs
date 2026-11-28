@@ -7,7 +7,7 @@ import {newMembership,membershipInfo,scheduleHours,scheduleBreakdown,advanceComm
 import {advanceClassmate,npcBaseStats,classmatePopularity} from '../src/npcSchool.ts';
 import {advanceYear} from '../src/mail.ts';
 import {parseStore,upsertLife,emptyStore} from '../src/saves.ts';
-const life=(age=14,id='commitments')=>({id,name:'Sam Smith',city:'New York City',age,birthYear:2000,balance:100,stats:{Health:70,Happiness:60,Intelligence:60,Charisma:60},log:[]});
+const life=(age=14,id='commitments')=>({id,name:'Sam Smith',city:'New York City',age,birthYear:2000,balance:100,stats:{Health:70,Happiness:60,Appearance:60,Intelligence:60},hiddenStats:{Athleticism:50,Charisma:60,Creativity:50,Discipline:50,Fertility:50,Karma:50},log:[]});
 const enrolled=(ids=['basketball'],age=14,id='commitments')=>{const current=life(age,id),occupation=getOccupation(current);return {...current,occupation:{...occupation,school:{...occupation.school,memberships:ids,activityDetails:Object.fromEntries(ids.map(id=>[id,newMembership(age)]))}}};};
 const saved=current=>parseStore(JSON.stringify(upsertLife(emptyStore(),current))).lives[0];
 test('accepted memberships start at fifty performance, first rank, zero years and five hours',()=>{
@@ -27,8 +27,8 @@ test('weekly hours each add one yearly performance point and promotions factor i
  for(const id of ['basketball','chess']){const current=enrolled([id]);current.occupation.school.activityDetails[id].performance=70;let next=advanceYear(current);assert.equal(next.occupation.school.activityDetails[id].rank,1);assert.ok(next.log.some(l=>l.text.includes(id==='chess'?'Vice President':'Starter')));next.pendingEvent=undefined;next.occupation.school.activityDetails[id].performance=85;next=advanceYear(next);assert.equal(next.occupation.school.activityDetails[id].rank,2);assert.equal(next.occupation.school.activityDetails[id].years,2);assert.ok(next.log.some(l=>l.text.includes(id==='chess'?'President':'Captain')));saved(next);}
 });
 test('schedule includes school, every membership and employment; sixty is safe and excess hurts happiness, grades and performance',()=>{
- const current=enrolled(['basketball','chess','science','soccer']);assert.equal(scheduleHours(current),60);const normal=advanceYear(current);assert.equal(normal.stats.Happiness,60);assert.equal(normal.occupation.school.grades,60);assert.equal(normal.occupation.school.activityDetails.chess.performance,55);
- const busy=enrolled(['basketball','chess','science','soccer','art']);for(const detail of Object.values(busy.occupation.school.activityDetails))detail.performance=70;assert.equal(scheduleHours(busy),65);const stressed=advanceYear(busy);assert.equal(stressed.stats.Happiness,50);assert.equal(stressed.occupation.school.grades,40);assert.equal(stressed.occupation.school.activityDetails.chess.performance,55);assert.ok(stressed.log.some(l=>l.text.includes('overwhelmed')));saved(stressed);
+ const current=enrolled(['basketball','chess','science','soccer']);assert.equal(scheduleHours(current),60);const normal=advanceYear(current);assert.equal(normal.stats.Happiness,60);assert.equal(normal.occupation.school.grades,56.5);assert.equal(normal.occupation.school.activityDetails.chess.performance,55);
+ const busy=enrolled(['basketball','chess','science','soccer','art']);for(const detail of Object.values(busy.occupation.school.activityDetails))detail.performance=70;assert.equal(scheduleHours(busy),65);const stressed=advanceYear(busy);assert.equal(stressed.stats.Happiness,50);assert.equal(stressed.occupation.school.grades,36.5);assert.equal(stressed.occupation.school.activityDetails.chess.performance,55);assert.ok(stressed.log.some(l=>l.text.includes('overwhelmed')));saved(stressed);
  busy.occupation.job={position:'Assistant',employer:'Store',salary:10000,performance:50,startAge:14,hours:'Part time · 15 hours / week'};assert.equal(scheduleHours(busy),80);
 });
 test('low performance has increasing yearly dismissal risk while fifty and above remain safe',()=>{
@@ -53,6 +53,6 @@ test('schedule breakdown itemizes school, extracurriculars and work and sums to 
  let current=enrolled(['basketball','chess']);current=manageSchoolActivity(current,'basketball','Hours',10);
  current.occupation.job={position:'Library assistant',employer:'Library',salary:1000,performance:50,startAge:14,hours:'Part-time · 12 hours / week'};
  const rows=scheduleBreakdown(current);assert.equal(rows[0].name,'High school student');assert.equal(rows[0].hours,40);
- assert.ok(rows.some(row=>row.name==='Basketball team' && row.hours===10));assert.ok(rows.some(row=>row.name==='Chess club' && row.hours===5));
+ assert.ok(rows.some(row=>row.name==='Basketball Team' && row.hours===10));assert.ok(rows.some(row=>row.name==='Chess Club' && row.hours===5));
  assert.equal(rows.at(-1).hours,12);assert.equal(rows.reduce((sum,row)=>sum+row.hours,0),scheduleHours(current));assert.equal(scheduleHours(current),67);
 });

@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { reorderVisible } from '../src/desktopLayout.ts';
 
 test('taskbar dragging reorders visible programs without losing closed program slots', () => {
-  const order = ['Life', 'Explorer', 'Web', 'Messenger'];
+  const order = ['Life', 'Command', 'Web', 'Messenger'];
   const visible = ['Life', 'Web', 'Messenger'];
   const result = reorderVisible(order, visible, 'Life', 2);
-  assert.deepEqual(result, ['Web', 'Explorer', 'Messenger', 'Life']);
-  assert.deepEqual(order, ['Life', 'Explorer', 'Web', 'Messenger']);
+  assert.deepEqual(result, ['Web', 'Command', 'Messenger', 'Life']);
+  assert.deepEqual(order, ['Life', 'Command', 'Web', 'Messenger']);
   assert.equal(new Set(result).size, 4);
   assert.deepEqual(reorderVisible(result, ['Web', 'Messenger', 'Life'], 'Life', 0), order);
 });

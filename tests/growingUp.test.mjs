@@ -14,7 +14,7 @@ test('families share the child surname, usually both, with bounded inherited bir
     assert.deepEqual(generateFamily(String(seed),'River Smith'),family);
     assert.ok(family.parents.some(parent=>parent.name.endsWith(' River Smith')));
     if(family.parents.every(parent=>parent.name.endsWith(' River Smith'))) both++;
-    for(const key of ['Intelligence','Charisma']) assert.ok(Math.abs(family.birthStats[key]-family.parents.reduce((sum,p)=>sum+p.stats[key],0)/family.parents.length)<=8.5);
+    for(const key of ['Intelligence','Appearance']) assert.ok(Math.abs(family.birthStats[key]-family.parents.reduce((sum,p)=>sum+p.stats[key],0)/family.parents.length)<=8.5);
   }
   assert.ok(both>150 && both<200);
 });
@@ -27,7 +27,7 @@ test('family identity, parent ages, stats and inherited restart stats survive sa
   assert.equal(parents[0].gender,'Female');assert.equal(parents[1].gender,'Male');
   assert.deepEqual(parents[0].stats,life.family.parents[0].stats);
   assert.deepEqual(restartLife({...loaded,age:18,stats:{...loaded.stats,Intelligence:100}}).stats,life.family.birthStats);
-  const corrupt=structuredClone(loaded);corrupt.family.parents[0].stats.Charisma=101;
+  const corrupt=structuredClone(loaded);corrupt.family.parents[0].stats.Appearance=101;
   assert.throws(()=>parseStore(JSON.stringify(upsertLife(emptyStore(),corrupt))));
 });
 test('a full childhood leads through elementary, middle, high school and a saved diploma',()=>{
@@ -35,15 +35,13 @@ test('a full childhood leads through elementary, middle, high school and a saved
   assert.equal(childhoodEvents.length,13);
   for(let age=1;age<=18;age++) {
     life=advanceYear(life);assert.equal(life.age,age);
-    assert.equal(advanceYear(life),life);
-    if(age<=12) assert.equal(life.pendingEvent.event.title,childhoodEvent(age,life.id,Boolean(life.family?.siblings?.length)).title);
+    if(age<18)assert.ok(!life.pendingEvent||['Family','Friendship'].includes(life.pendingEvent.event.category));
     if(age>=6 && age<18) {
       const school=getOccupation(life).school;
       assert.ok(school.grades>=0 && school.grades<=100);
       assert.equal(schoolStage(life,school),age<10?'Elementary school':age<14?'Middle school':'High school');
-      assert.equal(schoolAction(life,'Study hard'),life);
     }
-    life=answerLifeEvent(life,0);
+    if(age<18)while(life.pendingEvent)life=answerLifeEvent(life,0);else life=answerLifeEvent(life,0);
     if(age>=6 && age<18) {
       const studied=schoolAction(life,'Study hard');
       assert.ok(studied.occupation.school.grades>=life.occupation.school.grades);

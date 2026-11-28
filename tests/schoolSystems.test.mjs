@@ -9,7 +9,7 @@ import {advanceYear,answerLifeEvent} from '../src/mail.ts';
 import {characters,availableActions,interact} from '../src/relationships.ts';
 import {schoolActivities,applySchoolActivity,workCategories} from '../src/schoolActivities.ts';
 import {parseStore,upsertLife,emptyStore,restartLife,loadStore,SAVE_KEY} from '../src/saves.ts';
-const life=age=>({id:'school-system',name:'Sam Smith',city:'New York City',age,birthYear:2000,balance:100,stats:{Health:90,Happiness:80,Intelligence:70,Charisma:60},log:[]});
+const life=age=>({id:'school-system',name:'Sam Smith',city:'New York City',age,birthYear:2000,balance:100,stats:{Health:90,Happiness:80,Appearance:60,Intelligence:70},hiddenStats:{Athleticism:50,Charisma:60,Creativity:50,Discipline:50,Fertility:50,Karma:50},log:[]});
 const answer=next=>{while(next.pendingEvent)next=answerLifeEvent(next,0);return next;};
 const peers=current=>getOccupation(current).school.roster.filter(p=>p.relation==='Classmate');
 const staff=current=>getOccupation(current).school.roster.filter(p=>p.relation!=='Classmate');
@@ -55,8 +55,8 @@ test('clubs and sports have persisted random decisions with one attempt per year
  const next=answer(advanceYear(loaded));assert.ok(next.occupation.school.memberships.every(id=>enrolled.includes(id)));assert.deepEqual(next.occupation.school.activityAttempts,{});
  current={...loaded,age:13};current=answer(advanceYear(current));assert.deepEqual(current.occupation.school.memberships,[]);assert.equal(current.occupation.school.activityAttempts,undefined);
 });
-test('work listings begin at fourteen with part-time; full-time requires the saved graduation credential',()=>{
- assert.deepEqual(workCategories(life(13)),[]);assert.deepEqual(workCategories(life(14)),['Part-time']);assert.deepEqual(workCategories(life(17)),['Part-time']);assert.deepEqual(workCategories(life(18)),['Part-time','Full-time']);assert.deepEqual(workCategories({...life(18),occupation:{highestEducation:'Middle school',school:null,job:null}}),['Part-time']);
+test('work listings begin at sixteen with part-time; full-time requires the saved graduation credential',()=>{
+ assert.deepEqual(workCategories(life(15)),[]);assert.deepEqual(workCategories(life(16)),['Part-time']);assert.deepEqual(workCategories(life(17)),['Part-time']);assert.deepEqual(workCategories(life(18)),['Part-time','Full-time']);assert.deepEqual(workCategories({...life(18),occupation:{highestEducation:'Middle school',school:null,job:null}}),['Part-time']);
 });
 test('malformed rosters, activity IDs, future attempts and friendship profiles are rejected',()=>{
  const current={...life(12),occupation:getOccupation(life(12))};
@@ -64,10 +64,10 @@ test('malformed rosters, activity IDs, future attempts and friendship profiles a
  const friend=interact(current,characters(current).school[0].id,'Befriend');const corrupt=structuredClone(friend);corrupt.relationships[characters(current).school[0].id].profile.ageOffset=-1;assert.throws(()=>saved(corrupt));
 });
 
-test('legacy named school friends upgrade to persistent profiles on load',()=>{
- const current={...life(15),relationships:{'oliver-patel':{status:'friend',strength:80,stats:{Health:80,Happiness:70,Intelligence:60,Charisma:50}}}};
+test('current saves do not convert legacy named school friends',()=>{
+ const current={...life(15),relationships:{'oliver-patel':{status:'friend',strength:80,stats:{Health:80,Happiness:70,Intelligence:60,Appearance:50}}}};
  const raw=JSON.stringify(upsertLife(emptyStore(),current));const loaded=loadStore({getItem:key=>key===SAVE_KEY?raw:null,setItem:()=>{}}).lives[0];
- assert.ok(characters(loaded).personal.some(person=>person.id==='oliver-patel' && person.name==='Oliver Patel'));assert.equal(loaded.relationships['oliver-patel'].friendship,true);saved(loaded);
+ assert.ok(!characters(loaded).personal.some(person=>person.id==='oliver-patel'));assert.equal(loaded.relationships['oliver-patel'].friendship,undefined);saved(loaded);
 });
 
 test('school staff actions change on befriending and survive saved contact profiles',()=>{

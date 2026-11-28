@@ -3,6 +3,7 @@ import {getOccupation,schoolPopularity} from './occupation.ts';
 import {attractedTo} from './preferences.ts';
 import {seededRandom} from './family.ts';
 import type {Life} from './saves';
+import {playerHiddenStats} from './characterStats.ts';
 export type DanceMode='classmate'|'partner'|'friends'|'alone';
 export type DanceOutcome={life:Life;accepted:boolean;text:string;bars:{label:string;value:number}[];retry:boolean};
 const clamp=(n:number)=>Math.max(0,Math.min(100,n));
@@ -33,7 +34,7 @@ export function schoolDance(life:Life,mode:DanceMode,personId?:string):DanceOutc
  const text=!accepted?mode==='classmate'?`${classmate!.name} declined your invitation to the school dance.`:friend?'Your friend could not agree to go to the school dance with you.':'You do not have any befriended contacts to invite yet.':mode==='partner'?`You went to the school dance with your ${partner!.gender==='Female'?'girlfriend':'boyfriend'}, ${partner!.name}. You danced, talked, and made a memory together.`:mode==='classmate'?`You went to the school dance with ${classmate!.name}. You danced, talked, and made a memory together.`:mode==='friends'?'You went to the school dance with ${friend!.name}. You spent the evening together.':'You went to the school dance alone and enjoyed an evening of music and dancing.';
  const charismaDirection=mode==='alone'?0:accepted?1:-1;
  const charismaChange=charismaDirection!==0&&seededRandom(life.id+':dance:'+life.age+':'+mode+':'+(personId??'')+':charisma')()<.5?charismaDirection:0;
- const next={...life,stats:{...life.stats,Happiness:clamp(life.stats.Happiness+happiness),Charisma:clamp(life.stats.Charisma+charismaChange)},relationships,occupation:{...occupation,school:{...school,...(mode==='classmate'?{danceAskedIds:[...(school.danceAskedIds??[]),personId!]}:{}),yearActions:accepted?[...(school.yearActions??[]),'School dance' as const]:school.yearActions}},log:[...life.log,{age:life.age,tag:'EDUCATION',text:text.replace(/^You /,'I ').replace(/your /g,'my ').replace(/You danced/,'I danced').replace(/You spent/,'I spent')}]};
+ const next={...life,stats:{...life.stats,Happiness:clamp(life.stats.Happiness+happiness)},hiddenStats:{...playerHiddenStats(life),Charisma:clamp(playerHiddenStats(life).Charisma+charismaChange)},relationships,occupation:{...occupation,school:{...school,...(mode==='classmate'?{danceAskedIds:[...(school.danceAskedIds??[]),personId!]}:{}),yearActions:accepted?[...(school.yearActions??[]),'School dance' as const]:school.yearActions}},log:[...life.log,{age:life.age,tag:'EDUCATION',text:text.replace(/^You /,'I ').replace(/your /g,'my ').replace(/You danced/,'I danced').replace(/You spent/,'I spent')}]};
  next.occupation.school.popularity=schoolPopularity(next,next.occupation.school);
  return {life:next,accepted,text,bars:accepted?[{label:'Your Enjoyment',value:yourEnjoyment},...(mode==='alone'?[]:[{label:mode==='friends'?"Your Friends’ Enjoyment":(mode==='partner'?partner!:classmate!).gender==='Female'?'Her Enjoyment':'His Enjoyment',value:theirEnjoyment}])]:[],retry:!accepted};
 }

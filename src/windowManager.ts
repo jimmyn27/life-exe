@@ -1,12 +1,12 @@
-export type WindowId = 'Command' | 'Life' | 'Explorer' | 'Web' | 'Messenger';
+export type WindowId = 'Command' | 'Life' | 'Web' | 'Messenger';
 export type Bounds = { width: number; height: number };
 export type Rect = { x: number; y: number; width: number; height: number };
 export type WindowState = Rect & { status: 'open' | 'minimized' | 'closed'; maximized: boolean; z: number; openedAt: number };
 export type DesktopWindows = Record<WindowId, WindowState>;
 export type ResizeEdge = 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw';
-export const windowIds: WindowId[] = ['Command', 'Life', 'Explorer', 'Web', 'Messenger'];
+export const windowIds: WindowId[] = ['Command', 'Life', 'Web', 'Messenger'];
 export const minimumSize: Record<WindowId, Bounds> = {
-  Command: { width: 280, height: 200 }, Life: { width: 300, height: 320 }, Explorer: { width: 320, height: 280 },
+  Command: { width: 280, height: 200 }, Life: { width: 300, height: 320 },
   Web: { width: 300, height: 260 }, Messenger: { width: 240, height: 260 }
 };
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
@@ -50,7 +50,6 @@ export function createDesktopWindows(bounds: Bounds): DesktopWindows {
   }])) as DesktopWindows;
   result.Command = { ...base, ...fitRect(main, bounds, minimumSize.Command), status: 'open', z: 2, openedAt: 1 };
   result.Life = { ...base, ...fitRect({ x: compact ? 20 : bounds.width - 360, y: 28, width: compact ? bounds.width - 30 : 340, height: Math.min(500, bounds.height - 130) }, bounds, minimumSize.Life), status: 'closed', z: 0 };
-  result.Explorer = { ...base, ...fitRect({ x: compact ? 20 : 150, y: 65, width: Math.min(740, bounds.width - 30), height: Math.min(500, bounds.height - 130) }, bounds, minimumSize.Explorer) };
   result.Messenger = { ...base, ...fitRect({ x: bounds.width - 330, y: 80, width: 310, height: Math.min(480, bounds.height - 135) }, bounds, minimumSize.Messenger) };
   return result;
 }
