@@ -33,8 +33,8 @@ test('JD accepts any bachelor major; medicine requires one of five science/healt
  assert.equal(meetsGraduateEducation(program.id,[]),false);assert.equal(meetsGraduateEducation(program.id,[{credentialId:'bachelor',majorId:'unknown'}]),false);
  }
  assert.throws(()=>meetsGraduateEducation('unknown',[]));
- assert.equal(meetsPositionEducation('medicine-1',[{credentialId:'master',majorId:'biology'}]),false);
- assert.equal(meetsPositionEducation('legal-1',[{credentialId:'master',majorId:'criminology'}]),false);
+ assert.equal(meetsPositionEducation('healthcare-medicine-1',[{credentialId:'master',majorId:'biology'}]),false);
+ assert.equal(meetsPositionEducation('law-law-firm-1',[{credentialId:'master',majorId:'criminology'}]),false);
 });
 
 test('Physics replaces the HR major at bachelor/master level while unrelated awards cannot unlock medicine',()=>{

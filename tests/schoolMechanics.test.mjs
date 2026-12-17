@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {getOccupation,advanceOccupation,schoolAction,schoolActions,schoolPopularity} from '../src/occupation.ts';
-import {characters,interact,relationshipRoleLabel} from '../src/relationships.ts';
+import {characters,interact,socialInteractionResolution,relationshipRoleLabel} from '../src/relationships.ts';
 import {reaction,interactionResult} from '../src/interactionResults.ts';
 import {applySchoolActivity,schoolActivities} from '../src/schoolActivities.ts';
 import {schoolDance} from '../src/schoolDance.ts';
@@ -22,10 +22,17 @@ test('popularity is average classmate relationship strength, excluding staff, an
  assert.equal(getOccupation(current).school.popularity,40);const next=interact(current,peers[0].id,'Insult');assert.equal(next.occupation.school.popularity,schoolPopularity(next,next.occupation.school));assert.ok(next.occupation.school.popularity<40);
 });
 test('staff interactions use their exact grade ranges and only first-limited actions repeat',()=>{
- const expected=(action,response,accepted=true)=>action==='Act up'?-10:action==='Befriend'?(accepted?5:0):action==='Compliment'?Math.round(response.value*2/100):action==='Conversation'?-2+Math.round(response.value*4/100):action==='Gift'?-5+Math.round(response.value*10/100):action==='Disrespect'?-20:action==='Insult'?-15:action==='Suck up'?Math.min(10,Math.max(0,response.delta)):action==='Spend time'?2:0;
+ const gradeByOutcome={'critical-success':2,success:1,failure:-1,'critical-failure':-2};
+ const expected=(action,response)=>action==='Act up'?-10:action==='Gift'?-5+Math.round(response.value*10/100):action==='Disrespect'?-20:action==='Insult'?-15:Math.min(10,Math.max(0,response.delta));
  for(const action of ['Compliment','Conversation','Gift','Suck up','Act up','Disrespect','Insult']){
   for(let i=0;i<30;i++){const before=life(14,`staff-${action}-${i}`),teacher=characters(before).school.find(p=>p.relation==='Teacher'),response=reaction(before,teacher,action),after=interact(before,teacher.id,action),gain=after.occupation.school.grades-getOccupation(before).school.grades;
-   const base=expected(action,response),adjusted=base<0?Math.round(base*(.75+(teacher.strictness??50)/200)):base;assert.equal(gain,adjusted);const repeated=interact(after,teacher.id,action);if(['Compliment','Conversation','Gift','Suck up'].includes(action))assert.equal(repeated.occupation.school.grades,after.occupation.school.grades);
+   const base=['Compliment','Conversation'].includes(action)
+    ?gradeByOutcome[socialInteractionResolution(before,teacher,action).outcome]
+    :expected(action,response);
+   const adjusted=base<0?Math.round(base*(.75+(teacher.strictness??50)/200)):base;
+   assert.equal(gain,adjusted);
+   const repeated=interact(after,teacher.id,action);
+   if(['Compliment','Conversation','Gift','Suck up'].includes(action))assert.equal(repeated.occupation.school.grades,after.occupation.school.grades);
   }
  }
  for(const accepted of [false,true]){const before=life(14,`staff-befriend-${accepted}`),teacher=characters(before).school.find(p=>p.relation==='Teacher');before.relationships={[teacher.id]:{strength:accepted?100:0,status:'acquaintance',stats:teacher.stats}};const after=interact(before,teacher.id,'Befriend');assert.equal(after.occupation.school.grades-getOccupation(before).school.grades,accepted?5:0);}
@@ -73,7 +80,17 @@ test('parent relationships and Money influence transfer decisions; transfers cha
  let high=0,low=0;for(let i=0;i<60;i++){for(const generous of [true,false]){let current=life(12,`transfer-${i}`);current.family=generateFamily(current.id,'Smith');current.family.money=generous?100:0;current.relationships=Object.fromEntries(current.family.parents.map(p=>[p.id,{strength:generous?100:0,status:'friend',stats:p.stats}]));
  const next=schoolAction(current,'Change schools');if(next.occupation.school.transfers){if(generous)high++;else low++;assert.notEqual(next.occupation.school.name,getOccupation(current).school.name);const oldIds=new Set(getOccupation(current).school.roster.map(p=>p.id));assert.ok(next.occupation.school.roster.every(p=>!oldIds.has(p.id)));saved(next);}assert.equal(schoolAction(next,'Change schools'),next);
  }}assert.ok(high>low+25);
- let current=life(12,'friend-transfer');const peer=characters(current).school[0];current=interact(current,peer.id,'Befriend');current.family=generateFamily(current.id,'Smith');current.family.money=100;current.relationships={...current.relationships,...Object.fromEntries(current.family.parents.map(p=>[p.id,{strength:100,status:'friend',stats:p.stats}]))};const transferred=schoolAction(current,'Change schools');assert.ok(characters(transferred).personal.some(p=>p.id===peer.id));
+ let current=life(12,'friend-transfer');
+ const peer=characters(current).school.find(p=>p.relation==='Classmate');
+ current.relationships={[peer.id]:{strength:100,status:'acquaintance',stats:peer.stats}};
+ current=interact(current,peer.id,'Befriend');
+ assert.ok(characters(current).personal.some(p=>p.id===peer.id));
+ current.family=generateFamily(current.id,'Smith');
+ current.family.money=100;
+ current.relationships={...current.relationships,...Object.fromEntries(current.family.parents.map(p=>[p.id,{strength:100,status:'friend',stats:p.stats}]))};
+ const transferred=schoolAction(current,'Change schools');
+ assert.equal(transferred.occupation.school.transfers,1);
+ assert.ok(characters(transferred).personal.some(p=>p.id===peer.id));
 });
 test('club/sport acceptance raises happiness and rejection lowers it; new clubs save correctly',()=>{
  assert.ok(['drama','music','video-games','robotics'].every(id=>schoolActivities.some(a=>a.id===id)));let yes=0,no=0;

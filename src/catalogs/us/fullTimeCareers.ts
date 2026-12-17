@@ -375,14 +375,23 @@ export const positions:readonly CareerPosition[]=[...careerRows.entries()].flatM
  }))
 );
 
+const byId=new Map(positions.map(position=>[position.id,position]));
+const byCareer=new Map<string,CareerPosition[]>();
+for(const position of positions){
+ const group=byCareer.get(position.career);
+ if(group)group.push(position);
+ else byCareer.set(position.career,[position]);
+}
+export function positionsForCareer(name:string):readonly CareerPosition[]{return byCareer.get(name)??[];}
+
 export const careers:readonly CareerDefinition[]=[...careerRows.entries()].map(([id,definition])=>({
  id,
  category:definition.category,
  name:definition.name,
- positionIds:positions.filter(position=>position.careerId===id).map(position=>position.id),
+ positionIds:positionsForCareer(definition.name).map(position=>position.id),
 }));
 
-export function positionById(positionId:string):CareerPosition|undefined{return positions.find(position=>position.id===positionId);}
+export function positionById(positionId:string):CareerPosition|undefined{return byId.get(positionId);}
 export function salaryRangeForPosition(positionId:string):readonly [number,number]{
  const position=positionById(positionId);
  if(!position)throw new Error('Unknown career position.');

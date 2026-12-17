@@ -20,11 +20,10 @@ Keep changes focused and conserve Codex usage.
 
 ## Project map
 
-- Desktop shell and orchestration: `src/App.tsx`
-- Windows and taskbar behavior: `src/windowManager.ts`, `src/FloatingWindow.tsx`, `src/TaskbarPrograms.tsx`, `src/DesktopIcons.tsx`
+- Game shell and orchestration: `src/App.tsx`, `src/DarkGameShell.tsx`
 - Program views: `src/Programs.tsx`, `src/OccupationViews.tsx`
 - Relationships and interactions: `src/relationships.ts`, `src/interactionResults.ts`, `src/interactionText.ts`, `src/interactionConfirmations.ts`
-- Family and growing up: `src/family.ts`, `src/siblingAges.ts`, `src/childhoodEvents.ts`, `src/mail.ts`
+- Family and growing up: `src/family.ts`, `src/siblingAges.ts`, `src/mail.ts`
 - School: `src/occupation.ts`, `src/schoolCommunity.ts`, `src/schoolActivities.ts`, `src/schoolCommitments.ts`, `src/schoolDance.ts`
 - Work: `src/partTimeWork.ts`, `src/occupation.ts`
 - Saves and life types: `src/saves.ts`, `src/data.ts`
@@ -37,7 +36,7 @@ Keep changes focused and conserve Codex usage.
 - Family: `tests/family.test.mjs`, `tests/familyHistory.test.mjs`, `tests/parentAges.test.mjs`, `tests/growingUp.test.mjs`
 - School: `tests/schoolMechanics.test.mjs`, `tests/schoolSystems.test.mjs`, `tests/schoolCommitments.test.mjs`, `tests/usSchoolActivities.test.mjs`
 - Work: `tests/workInteractions.test.mjs`, `tests/yearlyWorkProfiles.test.mjs`, `tests/occupation.test.mjs`
-- Desktop: `tests/windowManager.test.mjs`, `tests/desktopLayout.test.mjs`
+- Memories: `tests/memoryTimeline.test.mjs`, `tests/mail.test.mjs`
 - Saves: `tests/saves.test.mjs`
 - Catalogs: `tests/catalogs.test.mjs`, `tests/graduateEducation.test.mjs`
 

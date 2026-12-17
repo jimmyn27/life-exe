@@ -1,8 +1,8 @@
 # Life.exe project handoff
 
-Updated 16 December 2026 · Game snapshot `9bc9a84` on `main` · [GitHub repository](https://github.com/jimmyn27/life-exe)
+Updated 16 December 2026 · Verified cleanup build on `main` · [GitHub repository](https://github.com/jimmyn27/life-exe)
 
-Life.exe is a browser-based life simulator with a desktop-style interface. Players age up one year at a time, make choices, and build a history through family, school, relationships and work. The current priority is **shared workplaces and coworkers**. Character art is paused.
+Life.exe is a browser-based life simulator with a sidebar and a Memories timeline. Players age up one year at a time, make choices, and build a history through family, school, relationships and work. The current priority is **shared workplaces and coworkers**.
 
 ## Start here on the new computer
 
@@ -32,7 +32,7 @@ The last completed pair was **Art Gallery** and **Museum**. The gallery uses an 
 | Design Studio | 2 Graphic Design, 2 Interior Design, 2 Fashion Design, 2 Illustration | 1 |
 | Animation and Game Studio | 4 Animation, 3 Game Design, 1 Graphic Design | 1 |
 
-Review two workplaces at a time. Present counts and career names, let the user revise them, then implement approved decisions and propose the next pair. Check the current catalog for exact names before wiring any proposal. Do not assume a suggested roster is approved. The user deferred the jobs workbook update. Use the TypeScript catalog for current game data.
+Review two workplaces at a time. Present counts and career names, let the user revise them, then implement approved decisions and propose the next pair. Check the current catalog for exact names before wiring any proposal. Do not assume a suggested roster is approved. Use the TypeScript catalog for current game data.
 
 ### Rules to preserve
 
@@ -114,7 +114,7 @@ These are the career keys in the slot arrays, grouped for readability. Add one m
 - For social checks, start with relationship. Where applicable add NPC affinity `round((matching stat - 50) × 0.2)`, appearance and a random integer between plus and minus `floor(NPC craziness / 2)`. Clamp to 0–100. Incompatible romantic checks halve the target. Check the action-specific exceptions in code before reusing a formula. Keep roll details out of player-facing narratives.
 - Compliment, Conversation and Flirt give ±5 or ±10 on the first attempt per person each year. Ask Out and Hook Up use ±10 or ±20. Critical failures on Ask Out, Hook Up and Ask for Money block further success for that person and action that year.
 - Befriend uses a single relationship and craziness check, no appearance, with ±20 effects. Make Love is a partner interaction with a single check including appearance and no aftermath. A successful Hook Up shows the narrative, applicable Safe sex choices, then Aftermath with Stay the night or Leave quietly. Pregnancy and sexual health probabilities were deferred.
-- Age-up returns to Memories. Show a heading for every age, including uneventful years. Repetitive annual random events are paused. Preserve milestone and decision flows. Use brief emoji action titles, an explanatory question, and explicit choices. Outside clicks should not dismiss dialogs.
+- Age-up returns to Memories. Show a heading for every age, including uneventful years. Generic annual random events were removed. Preserve milestone and decision flows. Use brief emoji action titles, an explanatory question, and explicit choices. Outside clicks should not dismiss dialogs.
 
 ## Source map and checks
 
@@ -122,23 +122,15 @@ Paths below are relative to the repository root so the project can move between 
 
 | Area | Start with |
 | --- | --- |
-| React 19, TypeScript, Vite and desktop UI | `src/App.tsx`, `src/Programs.tsx`, `src/OccupationViews.tsx`, `src/xp.css` |
+| React 19, TypeScript, Vite and game UI | `src/App.tsx`, `src/Programs.tsx`, `src/OccupationViews.tsx`, `src/xp.css` |
 | Job definitions, hiring, coworkers | `src/catalogs/us/fullTimeCareers.ts`, `src/careerHiring.ts`, `src/workplaces.ts` |
 | Work history, school and yearly progression | `src/occupation.ts`, `src/partTimeWork.ts`, `src/schoolCommunity.ts`, `src/mail.ts` |
 | Social checks, outcomes and dialogs | `src/socialInteractions.ts`, `src/relationships.ts`, `src/interactionResults.ts`, `src/interactionConfirmations.ts`, `src/interactionText.ts` |
 | Life state, saves and family | `src/data.ts`, `src/saves.ts`, `src/family.ts` |
 | Catalog generation | `scripts/generate-catalogs.mjs` reads `src/data/csv/` and generates `src/data/generated/names.ts` |
 
-Follow `AGENTS.md` for current working preferences. Check `git status --short` before editing, preserve uncommitted work, use focused searches and prefer small modules over expanding `src/App.tsx`. Start with the closest test file. Reserve `pnpm test` and `pnpm build` for broad changes or release checks. Keep progress reports concise. No external research, GitHub pushes or Netlify deployments without a fresh request. The handoff upload was a one-time exception.
+Follow `AGENTS.md` for current working preferences. Check `git status --short` before editing, preserve uncommitted work, use focused searches and prefer small modules over expanding `src/App.tsx`. Start with the closest test file. Reserve `pnpm test` and `pnpm build` for broad changes or release checks. Keep progress reports concise. No external research, GitHub pushes or Netlify deployments without a fresh request. Previous upload permissions were one-time exceptions.
 
-**Verification baseline** — On `9bc9a84`, the direct Node test run reported 233 passes and 8 failures out of 241 results. Seven tests failed on their own. I stopped the remaining `tests/schoolSystems.test.mjs` process after it stalled for over seven minutes, which accounts for the eighth failure. This was a documentation-only handoff. Investigate whether the tests or the game rules need updating before changing behavior.
+**Verification** — All 229 tests passed with no skips or timeouts. The production build passed with a warning about the main JavaScript bundle exceeding 500 kB. The [web build](builds/life-exe-web.zip) contains the generated static files for this snapshot. Extract and serve them from the root of an HTTP server. For development, use the source checkout and the commands above.
 
-| Failing test file under `tests/` | Area to investigate |
-| --- | --- |
-| `catalogs.test.mjs` | National salary and hourly wage models |
-| `familyHistory.test.mjs` | Parent promotion history |
-| `graduateEducation.test.mjs` | Law and medical admissions, unknown career position |
-| `schoolMechanics.test.mjs` | Staff interactions and school transfers, two failures |
-| `yearlyWorkProfiles.test.mjs` | Part-time pay on age-up and flirt behavior, two failures |
-
-**Paused artwork** — The latest direction was neutral neck-up pixel portraits with nine skin tones. The proposed layers were back hair, head/ears/neck, facial features, glasses and front hair. Head proportions were unresolved. Leave artwork and older experiments alone while the focus is gameplay.
+**Character display** — The current interface uses emoji portraits. The experimental artwork, workbook outputs and legacy desktop resources have been removed.

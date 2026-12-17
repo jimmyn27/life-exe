@@ -43,8 +43,6 @@ export function getOccupation(life: Life): Occupation {
   }
   const school: School | null = life.age >= 6 && life.age < 10 ? { name: 'Maplewood Elementary School', level: 'Primary school', startAge: 6, duration: 4, grades: initialGrades(life), popularity: 50 } : life.age >= 10 && life.age < 18 ? { name: life.age<14?'Brookfield Middle School':'Brookfield High School', level: life.age<14?'Middle school':'Secondary school', startAge: life.age<14?10:14, duration: 4, grades: initialGrades(life), popularity: 50 } : null;
   const result: Occupation = { highestEducation: life.age >= 18 ? 'Secondary school' : life.age >= 14 ? 'Middle school' : life.age >= 10 ? 'Primary school' : 'None', school, job: null, jobs: [] };
-  const employment = life.inbox?.find(mail => mail.event.category === 'Job offer' && mail.decision === 0);
-  if (employment) { result.job = libraryJob(employment.age); result.jobs=[result.job]; }
   if(result.school) result.school.roster=initialSchoolRoster(life.id,life.age,playerHiddenStats(life).Charisma,life.stats.Intelligence,life.stats.Appearance,playerHiddenStats(life).Discipline);
   return ensureWorkplaceRoster(life,withPopularity(life,result));
 }
@@ -59,7 +57,7 @@ export function advanceOccupation(life: Life, age: number): Occupation {
     occupation.school = null;
   }
   if (!occupation.droppedOut && (age === 6 || age === 10 || age === 14)) {
-    const next = getOccupation({ ...life, occupation: undefined, inbox: undefined, age }).school;
+    const next = getOccupation({ ...life, occupation: undefined, age }).school;
     if(next && current.school?.roster) next.roster=advanceSchoolRoster(life.id,age,current.school.roster,playerHiddenStats(life).Charisma,life.stats.Intelligence,life.stats.Appearance,playerHiddenStats(life).Discipline);
     occupation.school = next;
   }

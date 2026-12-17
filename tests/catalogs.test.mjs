@@ -113,7 +113,7 @@ test('postsecondary catalogs exclude trades and every retained credential has an
 });
 
 test('full-time salaries and part-time hourly wages are separate national pay models', () => {
-  assert.equal(positions.length,353); assert.equal(careers.length,126); assert.equal(partTimeJobs.length,13);
+  assert.equal(positions.length,472); assert.equal(careers.length,157); assert.equal(partTimeJobs.length,13);
   positions.forEach(position=>{
     assert.equal(position.weeklyHours,40);
     assert.equal(position.hourlyWageRange,undefined);

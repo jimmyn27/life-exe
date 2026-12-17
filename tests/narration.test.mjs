@@ -13,7 +13,7 @@ test('popup narration converts first-person outcome language to second person',(
  assert.equal(toSecondPerson('We spent time together and strengthened our relationship.'),'You both spent time together and strengthened your relationship.');
 });
 
-test('interaction popup is second person while its Command Prompt entry stays first person',()=>{
+test('interaction popup is second person while its Memories entry stays first person',()=>{
  const before=life('befriend-narration'),person={...characters(before).personal.find(candidate=>candidate.id==='maya-chen'),strength:0};
  before.relationships={[person.id]:{strength:0,status:'acquaintance',friendship:false,stats:person.stats}};
  const after=interact(before,person.id,'Befriend');

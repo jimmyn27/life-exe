@@ -5,8 +5,8 @@ import {advanceYear,answerLifeEvent} from '../src/mail.ts';
 import {getOccupation} from '../src/occupation.ts';
 import {scheduleHours} from '../src/schoolCommitments.ts';
 import {attendingSchool,educationLabel,playerEducation} from '../src/profileDetails.ts';
-import {characters,interact,actionUnavailable} from '../src/relationships.ts';
-import {reaction,interactionResult} from '../src/interactionResults.ts';
+import {characters,interact,socialInteractionResolution} from '../src/relationships.ts';
+import {interactionResult} from '../src/interactionResults.ts';
 import {initialSchoolRoster,advanceSchoolRoster} from '../src/schoolCommunity.ts';
 import {emptyStore,upsertLife,parseStore,restartLife} from '../src/saves.ts';
 const life=(age=14,id='work-profile')=>({id,name:'Sam Smith',firstName:'Sam',lastName:'Smith',city:'New York City',age,birthYear:2000,balance:100,sexuality:'Bisexual',stats:{Health:80,Happiness:70,Appearance:70,Intelligence:70},hiddenStats:{Athleticism:50,Charisma:70,Creativity:50,Discipline:50,Fertility:50,Karma:50},log:[]});
@@ -23,7 +23,9 @@ test('part-time offers unlock by age, have stable wages and ten-to-twenty weekly
  assert.deepEqual(partTimeOffers(life(16)),partTimeOffers(life(16)));const old=life(15);assert.equal(takePartTimeJob(old,'barista'),old);assert.equal(takePartTimeJob(old,'unknown'),old);
 });
 test('jobs save, contribute schedule hours and pay once on the next age up before popups without tax',()=>{
- const old=life(16);const hired=takePartTimeJob(old,'library-aide');assert.equal(hired.balance,old.balance);const job=hired.occupation.job,pay=yearlyPartTimePay(job);assert.equal(scheduleHours(hired),40+job.weeklyHours);assert.deepEqual(saved(hired),hired);
+ const old=life(16);const hired=takePartTimeJob(old,'library-aide');assert.equal(hired.balance,old.balance);const job=hired.occupation.job,pay=yearlyPartTimePay(job);assert.equal(scheduleHours(hired),40+job.weeklyHours);
+ // Optional career fields are absent in JSON for part-time jobs.
+ assert.deepEqual(saved(hired),JSON.parse(JSON.stringify(hired)));
  const n=advanceYear(saved(hired));assert.equal(n.balance,Math.round((old.balance+pay)*100)/100);assert.equal(n.pendingEvent,undefined);assert.match(n.log.find(e=>e.age===17 && e.tag==='WORK').text,/earned/);assert.equal(clearEvents(n).balance,n.balance);assert.equal(restartLife(n).occupation,undefined);
  const bad=structuredClone(hired);bad.occupation.job.weeklyHours=21;assert.throws(()=>saved(bad));
 });
@@ -35,12 +37,26 @@ test('school and credential labels use current attendance and majors without an 
 test('classmates have at most one club and one sport and some initially empty memberships fill over years',()=>{
  let changed=false;for(let i=0;i<20;i++){const id=`npc-${i}`,roster=initialSchoolRoster(id,10),next=advanceSchoolRoster(id,11,roster);for(const p of next.filter(p=>p.relation==='Classmate')){assert.ok(p.clubs.length<=1 && p.sports.length<=1);const old=roster.find(o=>o.id===p.id);if(old && old.clubs.length+old.sports.length===0 && p.clubs.length+p.sports.length>0)changed=true;}}assert.ok(changed);
 });
-test('flirt receptiveness is charisma-weighted, changes relationship, and invitations obey age and yearly limits',()=>{
- let negative=false;
- for(let i=0;i<500;i++){let l=life(16,`flirt-${i}`);l.relationships={f:{profile:{name:'Alex Smith',gender:'Female',ageOffset:0,education:'Middle school',occupation:'Student'},strength:99,status:'friend',friendship:true,stats:{Health:80,Happiness:70,Intelligence:70,Appearance:70}}};l={...l,stats:{...l.stats,Appearance:100},hiddenStats:{...l.hiddenStats,Charisma:100}};const p=characters(l).personal.find(p=>p.id==='f');const low=reaction({...l,stats:{...l.stats,Appearance:0},hiddenStats:{...l.hiddenStats,Charisma:0}},p,'Flirt'),high=reaction(l,p,'Flirt');assert.ok(high.value-low.value>=65);
- const n=interact(l,'f','Flirt'),r=interactionResult(l,n,p,'Flirt');assert.equal(r.meter.label,'Her receptiveness');assert.ok(n.relationships.f.strength>p.strength);if(r.followUp){const choice=r.followUp.choices[0];assert.equal(choice.relationship.action,'Ask out');const accepted=interact(n,'f',choice.relationship.action,undefined,true);assert.equal(accepted.relationships.f.status,'dating');}
- const again=interact(n,'f','Flirt');assert.equal(again.relationships.f.strength,n.relationships.f.strength);interactionResult(n,again,characters(n).personal.find(p=>p.id==='f'),'Flirt');
- const cold={...l,stats:{...l.stats,Appearance:0},hiddenStats:{...l.hiddenStats,Charisma:0},relationships:{f:{...l.relationships.f,strength:10}}};const rejected=interact(cold,'f','Flirt');negative ||=rejected.relationships.f.strength<10;
+test('Flirt has four narrative outcomes and applies its effects once per year',()=>{
+ const effects={'critical-success':10,success:5,failure:-5,'critical-failure':-10};
+ const seen=new Set();
+ for(let i=0;i<60&&seen.size<4;i++){
+  const before=life(16,`flirt-${i}`);
+  before.relationships={f:{profile:{name:'Alex Smith',gender:'Female',ageOffset:0,education:'Middle school',occupation:'Student'},strength:50,status:'friend',friendship:true,stats:{Health:80,Happiness:70,Intelligence:70,Appearance:70}}};
+  const friend=characters(before).personal.find(p=>p.id==='f');
+  const {outcome}=socialInteractionResolution(before,friend,'Flirt');
+  const after=interact(before,'f','Flirt');
+  const result=interactionResult(before,after,friend,'Flirt');
+  assert.ok(result.text.trim());
+  assert.equal(result.meter,undefined);
+  assert.equal(after.relationships.f.strength,50+effects[outcome]);
+  assert.equal(after.relationships.f.stats.Happiness,70+effects[outcome]);
+  assert.equal(after.stats.Happiness,70+effects[outcome]);
+  const repeat=interact(after,'f','Flirt');
+  assert.equal(repeat.relationships.f.strength,after.relationships.f.strength);
+  assert.equal(repeat.relationships.f.stats.Happiness,after.relationships.f.stats.Happiness);
+  assert.equal(repeat.stats.Happiness,after.stats.Happiness);
+  seen.add(outcome);
  }
- assert.ok(negative);
+ assert.deepEqual(seen,new Set(Object.keys(effects)));
 });

@@ -39,7 +39,8 @@ test('promotions are logged immediately under the new age once, persist, and mat
  const changed=next.family.parents.filter(parent=>parent.rank===1);
  assert.equal(lines.length,changed.length);promoted+=lines.length;
  for(const parent of changed)assert.ok(lines.some(entry=>entry.age===1 && entry.text===`My ${parent.relation.toLowerCase()} has been promoted to ${parent.occupation}.`));
- assert.strictEqual(advanceYear(next),next);
+ if(next.pendingEvent)assert.strictEqual(advanceYear(next),next);
+ else assert.equal(advanceYear(next).age,next.age+1);
  let answered=next;while(answered.pendingEvent)answered=answerLifeEvent(answered,0);
  assert.equal(answered.log.filter(entry=>entry.text.includes('has been promoted')).length,lines.length);
  const loaded=parseStore(JSON.stringify(upsertLife(emptyStore(),next))).lives[0];assert.deepEqual(loaded.log,next.log);

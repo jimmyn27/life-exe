@@ -10,7 +10,17 @@ import {characters,availableActions,interact} from '../src/relationships.ts';
 import {schoolActivities,applySchoolActivity,workCategories} from '../src/schoolActivities.ts';
 import {parseStore,upsertLife,emptyStore,restartLife,loadStore,SAVE_KEY} from '../src/saves.ts';
 const life=age=>({id:'school-system',name:'Sam Smith',city:'New York City',age,birthYear:2000,balance:100,stats:{Health:90,Happiness:80,Appearance:60,Intelligence:70},hiddenStats:{Athleticism:50,Charisma:60,Creativity:50,Discipline:50,Fertility:50,Karma:50},log:[]});
-const answer=next=>{while(next.pendingEvent)next=answerLifeEvent(next,0);return next;};
+const answer=next=>{
+ for(let steps=0;next.pendingEvent;steps++){
+  const event=next.pendingEvent.event;
+  assert.ok(steps<10,`Unexpected decision loop at ${event.title}`);
+  const timeOff=event.choices.findIndex(choice=>choice.universityDecision?.kind==='time-off');
+  const answered=answerLifeEvent(next,timeOff>=0?timeOff:0);
+  assert.notStrictEqual(answered,next,`No progress answering ${event.title}`);
+  next=answered;
+ }
+ return next;
+};
 const peers=current=>getOccupation(current).school.roster.filter(p=>p.relation==='Classmate');
 const staff=current=>getOccupation(current).school.roster.filter(p=>p.relation!=='Classmate');
 const saved=current=>parseStore(JSON.stringify(upsertLife(emptyStore(),current))).lives[0];

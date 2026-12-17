@@ -1,7 +1,7 @@
 import {playerHiddenStats} from './characterStats.ts';
 import {seededRandom} from './family.ts';
 import {beginEmployment,closeEmployment,getOccupation,occupationContacts,occupationJobs,withOccupationJobs,type Job} from './occupation.ts';
-import {positions,type CareerPosition,type EducationRequirement} from './catalogs/us/fullTimeCareers.ts';
+import {positionById,positions,type CareerPosition,type EducationRequirement} from './catalogs/us/fullTimeCareers.ts';
 import {resolveCity,stateById} from './catalogs/us/index.ts';
 import type {Life} from './saves.ts';
 import type {LifeEvent} from './data.ts';
@@ -161,10 +161,12 @@ function vacancyFor(life:Life,position:CareerPosition):FullTimeVacancy{
  const postedSalary=Math.round(minimum+random()**2*(maximum-minimum));
  return {id:`full-time:${life.age}:${position.id}`,positionId:position.id,careerId:position.careerId,category:position.category,career:position.career,title:careerTitleFor(life,position),employer:employerForPosition(life,position),education:position.education,experience:position.experience,postedSalary,salaryRange:position.salaryRange,weeklyHours:40};
 }
+const civilian=positions.filter(position=>position.category!=='Military and Defence');
+const entryPositions=civilian.filter(position=>position.rank===1);
+const advancedPositions=civilian.filter(position=>position.rank>1);
 export function fullTimeVacancies(life:Life):FullTimeVacancy[]{
- const civilian=positions.filter(position=>position.category!=='Military and Defence');
- const entry=shuffle(civilian.filter(position=>position.rank===1),`${life.id}:${life.age}:entry-jobs`).slice(0,32);
- const advanced=shuffle(civilian.filter(position=>position.rank>1),`${life.id}:${life.age}:advanced-jobs`).slice(0,16);
+ const entry=shuffle(entryPositions,`${life.id}:${life.age}:entry-jobs`).slice(0,32);
+ const advanced=shuffle(advancedPositions,`${life.id}:${life.age}:advanced-jobs`).slice(0,16);
  const currentPositionIds=new Set(occupationJobs(getOccupation(life)).filter(job=>job.employmentType==='full-time').map(job=>job.positionId));
  return [...entry,...advanced].filter(position=>!currentPositionIds.has(position.id)).map(position=>vacancyFor(life,position)).sort((left,right)=>right.postedSalary-left.postedSalary||left.title.localeCompare(right.title));
 }
@@ -185,7 +187,7 @@ export function fullTimeVacancy(life:Life,id:string):FullTimeVacancy|undefined{
 
 export function vacancyEligibility(life:Life,vacancy:FullTimeVacancy):{eligible:boolean;education:boolean;experience:boolean;gender:boolean;reason:string}{
  const education=playerEducationRank(life)>=educationRank[vacancy.education];
- const position=positions.find(item=>item.id===vacancy.positionId)!;
+ const position=positionById(vacancy.positionId)!;
  const requiredGender=position.career==='Priesthood'?'Male':position.career==='Sisterhood'?'Female':undefined;
  const gender=!requiredGender||life.family?.gender===requiredGender;
  const previousPosition=positions.find(item=>item.careerId===position.careerId&&item.rank===position.rank-1);
@@ -221,7 +223,7 @@ export function qualificationRejection(life:Life,vacancy:FullTimeVacancy):string
  return options[Math.floor(random()*options.length)];
 }
 export function experienceRequirementText(life:Life,vacancy:FullTimeVacancy):string{
- if(!vacancy.experience)return 'None';const position=positions.find(item=>item.id===vacancy.positionId),previous=position&&positions.find(item=>item.careerId===position.careerId&&item.rank===position.rank-1);return previous?careerTitleFor(life,previous):'Relevant experience';
+ if(!vacancy.experience)return 'None';const position=positionById(vacancy.positionId),previous=position&&positions.find(item=>item.careerId===position.careerId&&item.rank===position.rank-1);return previous?careerTitleFor(life,previous):'Relevant experience';
 }
 export const careerSalaryText=(value:number)=>`$${Math.round(value).toLocaleString('en-US')}`;
 export function careerEmoji(vacancy:Pick<FullTimeVacancy,'category'|'career'|'title'>):string{
@@ -351,7 +353,7 @@ function rollOutcome(life:Life,vacancy:FullTimeVacancy,approach:HiringApproach,s
 export function resolveInterview(life:Life,vacancy:FullTimeVacancy,approach:HiringApproach):HiringOutcome{
  const eligibility=vacancyEligibility(life,vacancy);
  if(!eligibility.eligible)return 'critical-failure';
- const position=positions.find(item=>item.id===vacancy.positionId)!;
+ const position=positionById(vacancy.positionId)!;
  const educationSurplus=Math.max(0,playerEducationRank(life)-educationRank[vacancy.education]);
  const current=occupationJobs(getOccupation(life)).find(job=>job.careerId===vacancy.careerId);
  const performanceBonus=current?Math.max(0,current.performance-50)*.2:0;
@@ -393,7 +395,7 @@ export function requestFullTimeRaise(life:Life,jobId:string,approach:HiringAppro
 export function acceptFullTimeJob(life:Life,vacancy:FullTimeVacancy,salary:number):Life{
  if(!vacancyEligibility(life,vacancy).eligible)return life;
  let occupation=getOccupation(life);const existing=occupationJobs(occupation);for(const current of existing.filter(job=>job.employmentType==='full-time'))occupation=closeEmployment(occupation,current,life.age);const jobs=existing.filter(job=>job.employmentType!=='full-time');
- const position=positions.find(item=>item.id===vacancy.positionId)!;
+ const position=positionById(vacancy.positionId)!;
  const accepted=Math.round(Math.max(vacancy.postedSalary,salary));
  const started=beginEmployment(occupation,{id:vacancy.id,positionId:vacancy.positionId,careerId:vacancy.careerId,category:vacancy.category,positionRank:position.rank,employmentType:'full-time',position:vacancy.title,employer:vacancy.employer,salary:accepted,performance:50,startAge:life.age,hours:'Full time · 40 hours / week'});
  return initializeWorkRelationships({...life,occupation:withOccupationJobs(started.occupation,[...jobs,started.job]),log:[...life.log,{age:life.age,tag:'WORK',text:`I started working as a ${vacancy.title} at ${vacancy.employer} for $${accepted.toLocaleString()} a year.`}]});
@@ -405,7 +407,7 @@ export function militaryEntryBlockedReason(life:Life,branch?:string):string{
 export function acceptMilitaryJob(life:Life,vacancy:FullTimeVacancy,path:MilitaryPath):Life{
  if(militaryEntryBlockedReason(life,vacancy.career)||path==='officer'&&!militaryOfficerEligible(life))return life;
  let occupation=getOccupation(life);const existing=occupationJobs(occupation);for(const current of existing.filter(job=>job.employmentType==='full-time'))occupation=closeEmployment(occupation,current,life.age);const jobs=existing.filter(job=>job.employmentType!=='full-time');
- const position=positions.find(item=>item.id===vacancy.positionId);if(!position)return life;
+ const position=positionById(vacancy.positionId);if(!position)return life;
  const started=beginEmployment(occupation,{id:vacancy.id,positionId:vacancy.positionId,careerId:vacancy.careerId,category:vacancy.category,positionRank:position.rank,employmentType:'full-time',position:vacancy.title,employer:vacancy.employer,salary:vacancy.postedSalary,performance:50,startAge:life.age,hours:'Full time · 40 hours / week'});
  const action=path==='officer'?'accepted a commission':'enlisted';
  return {...life,occupation:withOccupationJobs(started.occupation,[...jobs,started.job]),log:[...life.log,{age:life.age,tag:'WORK',text:`I ${action} as a ${vacancy.title} in the ${vacancy.career}.`}]};

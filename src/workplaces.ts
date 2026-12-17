@@ -2,7 +2,7 @@ import {seededRandom} from './family.ts';
 import {initialRelationship,initialStaffRelationship} from './relationshipModel.ts';
 import {playerHiddenStats,roleStat} from './characterStats.ts';
 import {namePool,givenNamesForGender} from './catalogs/us/lifeContent.ts';
-import {positions} from './catalogs/us/fullTimeCareers.ts';
+import {positionsForCareer} from './catalogs/us/fullTimeCareers.ts';
 import type {Life} from './saves.ts';
 import type {Job,Occupation} from './occupation.ts';
 
@@ -95,7 +95,7 @@ function personName(random:()=>number,used:Set<string>):{name:string;gender:'Mal
  used.add(name);return {name,gender};
 }
 function makePerson(life:Life,employer:string,slot:string,career:string,serial:string,used:Set<string>,manager=false):WorkplacePerson{
- const id=`work:${employer}:${slot}:${serial}`,random=seededRandom(`${life.id}:${id}`),identity=personName(random,used),careerPositions=positions.filter(position=>position.career===career),position=manager?undefined:careerPositions[integer(random,0,careerPositions.length-1)]?.title;
+ const id=`work:${employer}:${slot}:${serial}`,random=seededRandom(`${life.id}:${id}`),identity=personName(random,used),careerPositions=positionsForCareer(career),position=manager?undefined:careerPositions[integer(random,0,careerPositions.length-1)]?.title;
  return {id,name:identity.name,gender:identity.gender,ageOffset:integer(random,manager?25:0,manager?45:35),relation:manager?'Manager':'Coworker',group:manager?'Management':'Coworkers',strength:manager?initialStaffRelationship(life.id,id,life.stats.Intelligence,playerHiddenStats(life).Charisma,playerHiddenStats(life).Discipline):initialRelationship(life.id,id,playerHiddenStats(life).Charisma,life.stats.Appearance),professionalism:roleStat(life.id+':'+id,'professionalism'),coolness:roleStat(life.id+':'+id,'coolness'),...(manager?{}:{career,position}),slot};
 }
 function initialWorkplaceRoster(life:Life,job:Job,slots:readonly string[]):WorkplacePerson[]{

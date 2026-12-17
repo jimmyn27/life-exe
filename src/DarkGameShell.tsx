@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useState,type RefObject} from 'react';
+import {memo,useEffect,useRef,useState} from 'react';
 import {PersonIcon} from './ClassicUI';
 import {IntranetExplorer,Messenger,type WebPage} from './Programs';
 import {barColor} from './statBars';
@@ -10,22 +10,19 @@ import type {SchoolAction} from './occupation';
 import type {MembershipAction} from './schoolCommitments';
 import type {WorkAction} from './partTimeWork';
 import type {PostsecondaryType} from './data';
-import {memoryAges} from './memoryTimeline';
+import {memoryYears} from './memoryTimeline';
 
 export type GamePage =
   | 'Life' | 'Education' | 'Careers' | 'Relationships' | 'Dating'
   | 'Finance' | 'Investments' | 'Properties' | 'Garage'
   | 'Doctor' | 'Psychiatrist'
-  | 'Activities' | 'Shopping' | 'Travel' | 'Social Media';
+  | 'Activities' | 'Shopping' | 'Travel';
 
 type Props = {
   life:Life;
   page:GamePage;
   setPage:(page:GamePage)=>void;
   ageBlocked:boolean;
-  feedRef:RefObject<HTMLDivElement|null>;
-  profileId?:string|null;
-  profileVersion?:number;
   onNewLife:()=>void;
   onLoadLife:()=>void;
   onRestartLife:()=>void;
@@ -48,7 +45,7 @@ type NavItem={page:GamePage;label:string;icon:string;minAge?:number;implemented?
 const groups:Array<{label:string;items:NavItem[]}> = [
   {label:'MY LIFE',items:[{page:'Life',label:'Memories',icon:'💭'}]},
   {label:'FUTURE',items:[{page:'Education',label:'Education',icon:'🎓'},{page:'Careers',label:'Careers',icon:'💼',minAge:16}]},
-  {label:'PEOPLE',items:[{page:'Relationships',label:'Relationships',icon:'👥'},{page:'Dating',label:'Dating',icon:'❤️',implemented:false},{page:'Social Media',label:'Social Media',icon:'📱',minAge:16,implemented:false}]},
+  {label:'PEOPLE',items:[{page:'Relationships',label:'Relationships',icon:'👥'},{page:'Dating',label:'Dating',icon:'❤️',implemented:false}]},
   {label:'ASSETS',items:[{page:'Finance',label:'Finance',icon:'💰'},{page:'Investments',label:'Investments',icon:'📊',minAge:18,implemented:false},{page:'Properties',label:'Properties',icon:'🏠',minAge:18,implemented:false},{page:'Garage',label:'Garage',icon:'🚗',minAge:18,implemented:false}]},
   {label:'HEALTH',items:[{page:'Doctor',label:'Doctor',icon:'👨‍⚕️',implemented:false},{page:'Psychiatrist',label:'Psychiatrist',icon:'🧠',implemented:false}]},
   {label:'LIFESTYLE',items:[{page:'Activities',label:'Activities',icon:'🎮'},{page:'Shopping',label:'Shopping',icon:'🛍️',implemented:false},{page:'Travel',label:'Travel',icon:'✈️',minAge:18,implemented:false}]},
@@ -64,7 +61,6 @@ const portalPages:Partial<Record<GamePage,WebPage>> = {
   Activities:'Recreation & Leisure',
   Shopping:'Shopping',
   Travel:'Travel',
-  'Social Media':'Social Media',
 };
 
 const placeholders:Partial<Record<GamePage,{icon:string;description:string}>> = {
@@ -89,8 +85,18 @@ const pageDetails:Record<GamePage,{title:string;subtitle:string}> = {
   Activities:{title:'Activities',subtitle:'Spend your free time doing something enjoyable.'},
   Shopping:{title:'Shopping',subtitle:'Browse products and make purchases.'},
   Travel:{title:'Travel',subtitle:'Explore destinations around the world.'},
-  'Social Media':{title:'Social Media',subtitle:'Build and manage your online presence.'},
 };
+
+const MemoryFeed=memo(function MemoryFeed({age,log}:Pick<Life,'age'|'log'>){
+  const feedRef=useRef<HTMLDivElement>(null);
+  useEffect(()=>{if(feedRef.current)feedRef.current.scrollTop=0;},[age,log]);
+  return <div className="dark-life-record" ref={feedRef}>
+    {memoryYears({age,log}).map(({age,entries})=><section className="dark-life-year" key={age}>
+      <h2>Age {age}</h2>
+      {entries.map((entry,index)=><p key={index} style={{whiteSpace:'pre-line'}}>{entry.text}</p>)}
+    </section>)}
+  </div>;
+});
 
 export default function DarkGameShell(props:Props){
   const {life,page,setPage}=props;
@@ -100,12 +106,6 @@ export default function DarkGameShell(props:Props){
   const pageAvailable=(item:NavItem)=>item.implemented!==false&&life.age>=(item.minAge??0);
   useEffect(()=>{setPortalVersion(value=>value+1);setSectionHeading(null);setRelationshipBack(false);},[page]);
   useEffect(()=>{const current=navItems.find(item=>item.page===page);if(current&&!pageAvailable(current))setPage('Life');},[life.age,page,setPage]);
-  useEffect(()=>{
-    if(page!=='Life')return;
-    const frame=requestAnimationFrame(()=>{const feed=props.feedRef.current;if(feed)feed.scrollTop=0;});
-    return ()=>cancelAnimationFrame(frame);
-  },[page,life.log,props.feedRef]);
-  const ages=useMemo(()=>memoryAges(life),[life.age]);
   const happinessIcon=life.stats.Happiness>=81?'😃':life.stats.Happiness>=61?'🙂':life.stats.Happiness>=41?'😐':life.stats.Happiness>=21?'🙁':'😭';
   const stats=[
     ['Health','❤️',life.stats.Health],
@@ -176,14 +176,10 @@ export default function DarkGameShell(props:Props){
 
       <main className="dark-page">
         <header className="dark-page-title"><h1>{page==='Relationships'&&relationshipBack?'Profile':(sectionHeading??pageDetails[page]).title}</h1></header>
-        {page==='Life'?<div className="dark-life-record" ref={props.feedRef}>
-            {ages.map(age=>{const entries=life.log.filter(entry=>entry.age===age);return <section className="dark-life-year" key={age}>
-              <h2>Age {age}</h2>
-              {entries.map((entry,index)=><p key={index} style={{whiteSpace:'pre-line'}}>{entry.text}</p>)}
-            </section>;})}
-          </div>:page==='Relationships'?<section className="dark-panel-shell">
+        {page==='Life'?<MemoryFeed age={life.age} log={life.log}/>
+          :page==='Relationships'?<section className="dark-panel-shell">
           {showPanelBack&&<button className="dark-panel-back" onClick={goBack} aria-label="Go back" title="Go back">◀</button>}
-          <section className="dark-program dark-relationships"><Messenger life={life} profileId={props.profileId} profileVersion={props.profileVersion} onAction={props.onRelationship} onViewProfile={props.onViewProfile} onOpenLife={()=>setPage('Life')} onBackStateChange={setRelationshipBack}/></section>
+          <section className="dark-program dark-relationships"><Messenger life={life} onAction={props.onRelationship} onViewProfile={props.onViewProfile} onOpenLife={()=>setPage('Life')} onBackStateChange={setRelationshipBack}/></section>
         </section>:placeholder?<section className="dark-placeholder">
           <span aria-hidden="true">{placeholder.icon}</span><p>{placeholder.description}</p>
         </section>:<section className="dark-panel-shell">{showPanelBack&&<button className="dark-panel-back" onClick={goBack} aria-label="Go back" title="Go back">◀</button>}<section className="dark-program">{portal}</section></section>}

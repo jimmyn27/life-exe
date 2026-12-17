@@ -39,31 +39,14 @@ export function reaction(life:Life,person:Person,action:RelationshipAction,giftI
  if(action==='Gift'){const gift=gifts.find(item=>item.id===giftId),effect=gift?giftEffect(life,person,gift):6;value=Math.max(0,Math.min(100,Math.round(effect<0?25+effect*2+relationship*.1+(sample-.5)*18:50+effect*3+(relationship-50)*.3+(sample-.5)*18)));delta=-10+Math.round(value*.35);return {delta,value,text:gift?`You gave ${personAddress(person)} ${gift.name.toLowerCase()} ($${gift.price}).`:`You gave ${personAddress(person)} a gift.`};}
  return {delta,value,text};
 }
-export function interactionResult(before:Life,after:Life,person:Person,action:RelationshipAction,giftId?:string,invited=false):InteractionResult{
- const response=reaction(before,person,action,giftId),change=(after.relationships?.[person.id]?.strength??person.strength)-person.strength;
+export function interactionResult(before:Life,after:Life,person:Person,action:RelationshipAction,giftId?:string):InteractionResult{
+ const change=(after.relationships?.[person.id]?.strength??person.strength)-person.strength;
  const repeated=['Gift','Suck up','Spend time'].includes(action)&&before.relationships?.[person.id]?.usedAge===before.age&&before.relationships[person.id].usedActions?.includes(action),hasBar=['Gift','Suck up'].includes(action),pronoun=person.gender==='Female'?'Her':'His';
- const log=after.log.at(-1)?.text??'';let followUp:LifeEvent|undefined;const sameAgeGroup=(before.age<18)===(person.age<18),dating=Object.values(after.relationships??{}).some(r=>r.status==='dating'),followRandom=seededRandom(`${before.id}:${person.id}:${before.age}:${action}:${before.log.length}:follow-up`)();
+ const log=after.log.at(-1)?.text??'';let followUp:LifeEvent|undefined;const followRandom=seededRandom(`${before.id}:${person.id}:${before.age}:${action}:${before.log.length}:follow-up`)();
  if(action==='Insult'&&followRandom<.25)followUp={category:'Insult',title:`${person.name} insulted you`,text:`${person.name.split(' ')[0]} called you an annoying loser.`,acknowledge:true,choices:[{label:'OK',hint:'',outcome:`${person.name} insulted me back.`,effect:{Happiness:-10}}]};
- const standardText=hasBar?response.text:toSecondPerson(log);
- const repeatRandom=seededRandom(`${before.id}:${person.id}:${before.age}:${action}:${before.log.length}:repeat-text`),text=genderText(repeated&&repeatedLines[action]?.length?pick(repeatedLines[action]!,repeatRandom):standardText,person),target=personAddress(person,'label');
- const titles:Record<RelationshipAction,string[]>={
-  'Break up':[`Breaking up with ${target}`,`Ending things with ${target}`,'A difficult goodbye','Going separate ways','The end of a relationship'],
-  Befriend:[`A new friendship with ${target}`,`Reaching out to ${target}`,'Becoming friends','Making a new connection',`Getting to know ${target}`],
-  'Ask for money':[`Asking ${target} for money`,'A request for help','Could you spare some money?','Needing a little help','Making a financial request'],
-  'Ask out':[`Asking ${target} out`,`Taking a chance with ${target}`,'A romantic question','Putting your heart on the line','An invitation for two'],
-  Compliment:[`A compliment for ${target}`,`A kind word for ${target}`,`Making ${target} smile`,'Something nice to say','Brightening their day','Giving credit where it is due','A thoughtful observation','Sharing some appreciation'],
-  Conversation:[`A conversation with ${target}`,`Catching up with ${target}`,`Talking with ${target}`,'Finding something to talk about','A good chat','Exchanging thoughts','A moment to connect','Talking things through','Sharing stories','A lively discussion','Passing the time together','Seeing eye to eye'],
-  Flirt:[`Flirting with ${target}`,'Turning on the charm',`A playful moment with ${target}`,'Testing the waters','A little chemistry'],
-  Gift:[`A gift for ${target}`,`A little something for ${target}`,`Giving ${target} a present`,'A thoughtful gesture','Something wrapped with care'],
-  'Hook up':[`A private moment with ${target}`,`Getting closer to ${target}`,`A night with ${target}`,'Taking a chance together','A mutual attraction'],
-  Insult:[`An argument with ${target}`,`Harsh words for ${target}`,'Losing your temper','Crossing a line','Words that sting'],
-  'Make love':[`An intimate moment with ${target}`,`Getting closer to ${target}`,`Time alone with ${target}`,'A private evening together','Sharing intimacy'],
-  'Spend time':[`Time with ${target}`,`A day with ${target}`,'Enjoying each other’s company','Making time for each other','A shared afternoon','Out and about together','A welcome break together','Catching up in person','A little quality time','Making another memory','A relaxed day together','An outing to remember'],
-  Unfriend:[`Ending a friendship with ${target}`,'Going separate ways','No longer friends','Cutting ties','Leaving a friendship behind'],
-  'Act up':[`Acting up around ${target}`,'Causing trouble',`Misbehaving around ${target}`,'Pushing the rules','Making a scene'],
-  Disrespect:[`Disrespecting ${target}`,`Talking back to ${target}`,`Challenging ${target}`,'Showing no respect','A serious confrontation'],
-  'Suck up':[`Trying to impress ${target}`,`Winning ${target} over`,'Looking for approval','Laying on the praise','Trying to become the favorite']
- };
+ const response=hasBar?reaction(before,person,action,giftId):undefined;
+ const standardText=response?response.text:toSecondPerson(log);
+ const repeatRandom=seededRandom(`${before.id}:${person.id}:${before.age}:${action}:${before.log.length}:repeat-text`),text=genderText(repeated&&repeatedLines[action]?.length?pick(repeatedLines[action]!,repeatRandom):standardText,person);
  const title=interactionLabels[action];
- return {title,icon:interactionEmojis[action],text,change,...(followUp?{followUp}:{}),...(hasBar&&!repeated?{meter:{label:`${pronoun} appreciation`,value:response.value}}:{})};
+ return {title,icon:interactionEmojis[action],text,change,...(followUp?{followUp}:{}),...(response&&!repeated?{meter:{label:`${pronoun} appreciation`,value:response.value}}:{})};
 }

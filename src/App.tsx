@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import {approachConfirmation,interactionConfirmation} from './interactionConfirmations';
 import ConfirmationProfile from './ConfirmationProfile';
 import {scheduleHours,scheduleLimit,busyMessage} from './schoolCommitments';
@@ -10,20 +11,14 @@ import SchoolDancePanel from './SchoolDancePanel';
 import {schoolDance,type DanceOutcome,type DanceMode} from './schoolDance';
 import { personAddress } from './personAddress';
 import { interactionResult, type InteractionResult } from './interactionResults';
-import {interactionEmojis} from './interactionText';
 import { giftOptions } from './gifts';
 import {applySchoolActivity,schoolActivities,schoolActivityName} from './schoolActivities';
 import {money} from './money';
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { initialStats, type Choice, type LifeEvent, type Stats, type PlayerHiddenStats, type PostsecondaryType } from './data';
 import {createPlayerHiddenStats,initialPlayerHiddenStats,playerHiddenStats} from './characterStats';
-import { Icon, PersonIcon, TitleBar, type IconKind } from './ClassicUI';
-import FloatingWindow from './FloatingWindow';
-import DesktopIcons from './DesktopIcons';
-import TaskbarPrograms from './TaskbarPrograms';
-import { CommandPrompt, MyLife, Messenger, IntranetExplorer, programs } from './Programs';
-import { activateWindow, createDesktopWindows, fitRect, minimumSize, taskbarWindow, windowIds, type Bounds, type DesktopWindows, type Rect, type WindowId } from './windowManager';
-import { clearPrototypeSaves, emptyStore, lifeDate, loadStore, persistStore, restartLife, upsertLife, type Life, type SaveStore, type SexualEncounter, type Sexuality } from './saves';
+import { Icon, PersonIcon, TitleBar } from './ClassicUI';
+import { clearPrototypeSaves, resetLocalSavesOnce, emptyStore, loadStore, persistStore, restartLife, upsertLife, type Life, type SaveStore, type SexualEncounter, type Sexuality } from './saves';
 import { generateFamily, seededRandom } from './family';
 import { schoolAction,getOccupation,occupationJobs,nextSchoolName,schoolName, type SchoolAction } from './occupation';
 import { declineInvitation, characters, interact, actionUnavailable, socialInteractionResolution, type Person, type RelationshipAction } from './relationships';
@@ -37,12 +32,10 @@ import {toSecondPerson} from './narration';
 import DarkGameShell,{type GamePage} from './DarkGameShell';
 import {universityApplicationEvent} from './university';
 
-type Mode = 'desktop' | 'login' | 'off';
+type Mode = 'game' | 'login' | 'off';
 type Modal = 'new' | 'power' | 'restart' | 'quit' | 'delete' | 'schedule' | null;
 type SafeSexPairing='male-female'|'female-male'|'male-male';
 type PendingIntimacy={next:Life;person:Person;scenario:SafeSexScenario;pairing:SafeSexPairing;action:'Hook up'|'Make love'};
-const titles: Record<WindowId, string> = { Command: 'Command Prompt', Life: 'My Life', Web: 'Intranet Explorer', Messenger: 'Messenger' };
-const icons: Record<WindowId, IconKind> = { Command: 'command', Life: 'computer', Web: 'web', Messenger: 'messenger' };
 function blankLife(): Life { return { id: 'new-life-placeholder', name: 'New Life', firstName: 'New', lastName: 'Life', city: 'New York City', locationId: DEFAULT_CITY_ID, catalogSnapshotId: US_SNAPSHOT.id, age: 0, birthYear: 2000, balance: 0, stats:{...initialStats},hiddenStats:{...initialPlayerHiddenStats},log: [] }; }
 const startingStatMeta:Record<keyof Stats,{emoji:string;label:string}>={Health:{emoji:'❤️',label:'Health'},Happiness:{emoji:'😃',label:'Happiness'},Appearance:{emoji:'✨',label:'Appearance'},Intelligence:{emoji:'🧠',label:'Intelligence'}};
 const startingStatKeys=Object.keys(startingStatMeta) as Array<keyof Stats>;
@@ -55,6 +48,9 @@ const randomStartingSecondary=():EditableSecondaryStats=>({Athleticism:Math.floo
 function bootstrap() {
   try {
     clearPrototypeSaves(window.localStorage);
+    if(import.meta.env.DEV && ['localhost','127.0.0.1','[::1]'].includes(window.location.hostname)){
+      resetLocalSavesOnce(window.localStorage,import.meta.env.VITE_LOCAL_SAVE_RESET);
+    }
     const store = loadStore(window.localStorage);
     return { store, life: structuredClone(store.lives.find(life => life.id === store.activeId) ?? blankLife()), error: '' };
   } catch { return { store: emptyStore(), life: blankLife(), error: 'Saved characters could not be loaded. Start a new life to begin. If you save again, any unreadable previous save will be kept as a backup.' }; }
@@ -104,8 +100,6 @@ export default function App() {
   const [mode, setMode] = useState<Mode>('login');
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const deleteTarget = store.lives.find(saved => saved.id === deleteId);
-  const [profileVersion,setProfileVersion]=useState(0);
-  const [messengerProfile,setMessengerProfile]=useState<string|null>(null);
   const [detailProfileId,setDetailProfileId]=useState<string|null>(null);
   const [modal, setModal] = useState<Modal>(null);
   const [event, setEvent] = useState<LifeEvent | null>(null);
@@ -117,8 +111,6 @@ export default function App() {
   const [noticeIcon,setNoticeIcon]=useState(boot.error?'⚠️':'ℹ️');
   const [noticeMeter,setNoticeMeter]=useState<{label:string;value:number}|null>(null);
   const [noticeReason,setNoticeReason]=useState('');
-  const [menu, setMenu] = useState(false);
-  const [allPrograms, setAllPrograms] = useState(false);
   const [danceOpen,setDanceOpen]=useState(false),[danceOutcome,setDanceOutcome]=useState<DanceOutcome|null>(null);
   const [draftGender,setDraftGender]=useState<'Female'|'Male'>('Male');
   const [draftSexuality,setDraftSexuality]=useState<Sexuality>('Straight');
@@ -130,62 +122,25 @@ export default function App() {
   const [draftFirstName, setDraftFirstName] = useState('');
   const [draftLastName, setDraftLastName] = useState('');
   const [draftCity, setDraftCity] = useState(life.locationId ?? resolveCity(life.city)?.id ?? DEFAULT_CITY_ID);
-  const [bounds, setBounds] = useState<Bounds>({ width: window.innerWidth, height: Math.max(1, window.innerHeight - 38) });
-  const [windows, setWindows] = useState<DesktopWindows | null>(null);
-  const workspaceRef = useRef<HTMLDivElement>(null);
   const modalRef = useRef<HTMLDialogElement>(null);
-  const feedRef = useRef<HTMLDivElement>(null);
   const hookupAttemptRef = useRef(0);
   const hasModal = Boolean(modal || event || notice || result || danceOpen || detailProfileId);
   const ageBlocked = hasModal || Boolean(life.pendingEvent) || life.age >= 1000;
   useEffect(() => {
-    if (mode !== 'desktop' || !life.pendingEvent) return;
+    if (mode !== 'game' || !life.pendingEvent) return;
     // Present decisions after the advanced simulation state has committed and painted.
     const frame = requestAnimationFrame(() => { setEventSource({ kind: 'year' }); setEvent(life.pendingEvent!.event); });
     return () => cancelAnimationFrame(frame);
   }, [life.pendingEvent, mode]);
-  useEffect(() => {
-    const workspace = workspaceRef.current;
-    if (!workspace || mode !== 'desktop') return;
-    const observer = new ResizeObserver(() => {
-      const next = { width: Math.max(1, workspace.clientWidth), height: Math.max(1, workspace.clientHeight) };
-      setBounds(next);
-      setWindows(previous => previous ? Object.fromEntries(windowIds.map(id => [id, { ...previous[id], ...fitRect(previous[id], next, minimumSize[id]) }])) as DesktopWindows : createDesktopWindows(next));
-    });
-    observer.observe(workspace);
-    return () => observer.disconnect();
-  }, [mode]);
   useEffect(() => {
     const dialog = modalRef.current;
     if (hasModal && !dialog?.open) dialog?.showModal();
     if (!hasModal && dialog?.open) dialog?.close();
     if (modal === 'new') dialog?.querySelector<HTMLInputElement>('input')?.focus();
   }, [hasModal, modal]);
-    const commandStatus = windows?.Command.status;
-  useEffect(() => { if (feedRef.current) feedRef.current.scrollTop = feedRef.current.scrollHeight; }, [life.log, commandStatus]);
-  useEffect(() => {
-    if (!menu) return;
-    const close = (e: PointerEvent) => { if (!(e.target as Element).closest('[data-menu]')) { setMenu(false); setAllPrograms(false); } };
-    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') { setMenu(false); setAllPrograms(false); } };
-    document.addEventListener('pointerdown', close); document.addEventListener('keydown', escape);
-    return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', escape); };
-  }, [menu]);
-  useEffect(()=>{const escape=(e:KeyboardEvent)=>{if(e.key!=='Escape' || hasModal || menu || mode!=='desktop')return;const target=gamePage==='Relationships'?'Messenger':gamePage==='Life'?null:'Web';if(!target)return;e.preventDefault();window.dispatchEvent(new CustomEvent('life-back',{detail:target}));};document.addEventListener('keydown',escape);return ()=>document.removeEventListener('keydown',escape);},[gamePage,hasModal,menu,mode]);
-  function focusWindow(id: WindowId) { setWindows(previous => previous ? activateWindow(previous, id) : previous); }
-  function openWindow(id: WindowId) { focusWindow(id); setMenu(false); }
-  function openMyLife() { openWindow('Life'); }
-  function minimize(id: WindowId) { setWindows(previous => previous ? { ...previous, [id]: { ...previous[id], status: 'minimized' } } : previous); }
-  function closeWindow(id: WindowId) { setWindows(previous => previous ? { ...previous, [id]: { ...previous[id], status: 'closed' } } : previous); }
-  function toggleMaximize(id: WindowId) { setWindows(previous => {
-    if (!previous) return previous;
-    const next = activateWindow(previous, id);
-    return { ...next, [id]: { ...next[id], maximized: !previous[id].maximized } };
-  }); }
-  function setRect(id: WindowId, rect: Rect) { setWindows(previous => previous ? { ...previous, [id]: { ...previous[id], ...rect } } : previous); }
-  function taskClick(id: WindowId) { setWindows(previous => previous ? taskbarWindow(previous, id) : previous); setMenu(false); }
+  useEffect(()=>{const escape=(e:KeyboardEvent)=>{if(e.key!=='Escape' || hasModal || mode!=='game')return;const target=gamePage==='Relationships'?'Messenger':gamePage==='Life'?null:'Web';if(!target)return;e.preventDefault();window.dispatchEvent(new CustomEvent('life-back',{detail:target}));};document.addEventListener('keydown',escape);return ()=>document.removeEventListener('keydown',escape);},[gamePage,hasModal,mode]);
   function closeModal() { setPendingIntimacy(null);setDetailProfileId(null);setDanceOpen(false);setDanceOutcome(null); setResult(null); setDeleteId(null); setEvent(null); setModal(null); setNotice('');setNoticeTitle('Life.exe');setNoticeIcon('ℹ️');setNoticeMeter(null);setNoticeReason(''); }
   function saveCurrent(announce = false): boolean {
-    setMenu(false);
     try {
       const next = upsertLife(store, life);
       persistStore(window.localStorage, next);
@@ -194,7 +149,7 @@ export default function App() {
       return true;
     } catch { setModal(null); setNoticeTitle('Save failed');setNoticeIcon('⚠️'); setNotice('Your life could not be saved. Browser storage may be unavailable or full. Your current progress is still open; please do not turn off or reload until saving works.'); return false; }
   }
-  function logOff() { setMenu(false); if (!saveCurrent()) return; closeModal(); setMode('login'); }
+  function logOff() { if (!saveCurrent()) return; closeModal(); setMode('login'); }
   function deleteCharacter() {
     if (mode !== 'login' || !deleteTarget) return;
     const next = { ...store, lives: store.lives.filter(saved => saved.id !== deleteTarget.id), activeId: store.activeId === deleteTarget.id ? null : store.activeId };
@@ -209,10 +164,10 @@ export default function App() {
     try {
       const next = { ...store, activeId: saved.id };
       persistStore(window.localStorage, next);
-      setMessengerProfile(null);setGamePage('Life');setStore(next); setLife(structuredClone(saved)); setDirty(false); setWindows(createDesktopWindows(bounds)); setMode('desktop'); setEvent(null); setEventSource({ kind: 'year' });
+      setGamePage('Life');setStore(next); setLife(structuredClone(saved)); setDirty(false); setMode('game'); setEvent(null); setEventSource({ kind: 'year' });
     } catch { setNoticeTitle('Character could not be opened');setNoticeIcon('⚠️'); setNotice('The character could not be opened because browser storage is unavailable. Your saved characters have not been changed.'); }
   }
-  function showNewLife() { randomizeCharacter(); setModal('new'); setMenu(false); }
+  function showNewLife() { randomizeCharacter(); setModal('new'); }
   function randomizeCharacter() {
     const gender=Math.random()<.5?'Female':'Male';
     const sexualityRoll=Math.random();
@@ -228,19 +183,19 @@ export default function App() {
   function startLife(e: FormEvent) {
     e.preventDefault(); const firstName = draftFirstName.trim(); const lastName = draftLastName.trim(); if (!firstName || !lastName) return; const name = `${firstName} ${lastName}`;
     const city = cityById(draftCity); if (!city) return;
-    if (mode === 'desktop' && !saveCurrent()) return;
+    if (mode === 'game' && !saveCurrent()) return;
     const id = crypto.randomUUID();
     const generatedFamily = generateFamily(id, lastName, draftGender);
     const generatedHiddenStats=createPlayerHiddenStats(id+':player',draftStats);
     const family = {...generatedFamily,birthStats:{...draftStats},birthHiddenStats:{...generatedHiddenStats,...draftSecondaryStats}};
     const next = restartLife({ ...blankLife(), id, family, name, firstName, lastName, sexuality:draftSexuality, city: city.name, locationId: city.id });
-    setMessengerProfile(null);setGamePage('Life');setLife(next); setDirty(true); setWindows(createDesktopWindows(bounds)); setMode('desktop'); closeModal();
+    setGamePage('Life');setLife(next); setDirty(true); setMode('game'); closeModal();
   }
   function ageUp() {
     if (ageBlocked) return;
     const next = advanceYear(life);
     if (next === life) return;
-    setGamePage('Life'); setLife(next); setDirty(true); setMenu(false);
+    setGamePage('Life'); setLife(next); setDirty(true);
   }
   function resumeEvent() { if (life.pendingEvent) { setEventSource({ kind: 'year' }); setEvent(life.pendingEvent.event); } }
   function beginEducationApplication(programType:PostsecondaryType){
@@ -319,7 +274,7 @@ export default function App() {
     const groups=characters(life),person=[...groups.personal,...groups.work,...groups.school].find(p=>p.id===id);if(!person)return;
     const resolution=socialInteractionResolution(life,person,action,approach),accepted=invited&&['Ask out','Hook up'].includes(action)?true:Boolean(resolution?.accepted);
     const next=interact(life,id,action,giftId,invited,approach);if(next===life)return;
-    const interaction=interactionResult(life,next,person,action,giftId,invited);
+    const interaction=interactionResult(life,next,person,action,giftId);
     const playerGender=life.family?.gender??'Male',pairing:SafeSexPairing|null=playerGender==='Male'&&person.gender==='Female'?'male-female':playerGender==='Female'&&person.gender==='Male'?'female-male':playerGender==='Male'&&person.gender==='Male'?'male-male':null;
     if((action==='Hook up'||action==='Make love')&&accepted&&pairing){
       const attempt=hookupAttemptRef.current++;
@@ -370,7 +325,6 @@ function finishApplyActivity(id:string){const next=applySchoolActivity(life,id);
     finishWorkAction(jobId,action);
   }
   function finishWorkAction(jobId:string,action:WorkAction,direction:HoursDirection='more',approach?:HiringApproach){const job=occupationJobs(getOccupation(life)).find(item=>item.id===jobId),result=job?.employmentType==='full-time'&&action==='Raise'&&approach?requestFullTimeRaise(life,jobId,approach):workAction(life,jobId,action,direction);if(result.life!==life){setLife(result.life);setDirty(true);}setNoticeTitle(action==='Work harder'?['Working harder','Putting in extra effort','A productive shift','Going the extra mile'][Math.floor(Math.random()*4)]:action==='Raise'?['Raise request','Asking for a raise','Talking about pay','Making your case'][Math.floor(Math.random()*4)]:action==='Resign'?'Resignation':['Hours request','Changing your schedule','Talking about hours','A new work schedule'][Math.floor(Math.random()*4)]);setNoticeIcon(action==='Work harder'?'💪':action==='Raise'?'💸':action==='Resign'?'👋':'⌛');setNotice(result.text);}
-  function openProfile(id:string){setProfileVersion(v=>v+1);setMessengerProfile(id);setGamePage('Relationships');}
   function finishResult(){const followUp=result?.followUp;setResult(null);if(followUp){setEventSource({kind:'activity'});setEvent(followUp);}else closeModal();}
   function showJobOffer(id:string){const branch=militaryBranch(id);if(branch){const enlisted=militaryVacancy(life,branch.careerId,'enlisted'),officer=militaryVacancy(life,branch.careerId,'officer');if(!enlisted||!officer)return;setEventSource({kind:'activity'});setEvent({category:'Military career',icon:branch.emoji,title:`Join the ${branch.name}`,text:'How would you like to begin your military career?',details:[{label:'Enlisted salary',value:`${careerSalaryText(enlisted.postedSalary)} per year`},{label:'Officer salary',value:`${careerSalaryText(officer.postedSalary)} per year`}],choices:[{label:'Enlist',hint:'Begin at the lowest enlisted rank.',outcome:'',jobDecision:{id:enlisted.id,kind:'military-enlist'}},{label:'Apply as an officer',hint:'A university degree is required.',outcome:'',jobDecision:{id:officer.id,kind:'military-officer'}},{label:'Nevermind',hint:'Return to military careers.',outcome:''}]});return;}const fullTime=fullTimeVacancy(life,id);if(fullTime){setEventSource({kind:'activity'});setEvent({category:'Job application',icon:careerEmoji(fullTime),title:fullTime.title,text:'Review the position details before submitting your application.',details:[{label:'Employer',value:fullTime.employer},{label:'Salary',value:`${careerSalaryText(fullTime.postedSalary)} per year`},{label:'Education',value:fullTime.education},{label:'Experience',value:experienceRequirementText(life,fullTime)}],choices:[{label:'Apply for this position',hint:'Submit your application and attend an interview if selected.',outcome:'',jobDecision:{id,kind:'full-time-apply'}},{label:'Nevermind',hint:'Return to job listings.',outcome:''}]});return;}const offer=partTimeOffers(life).find(j=>j.id===id);if(!offer)return;if(projectedJobHours(life,offer.weeklyHours)>scheduleLimit){setNoticeTitle('Schedule full');setNoticeIcon('⏳');setNotice(busyMessage);return;}setEventSource({kind:'activity'});setEvent({category:'Job application',icon:jobEmoji(offer.id),title:`${jobEmoji(offer.id)} ${offer.title}`,text:`Employer: ${offer.title==='Babysitter'||offer.title==='Pet sitter'?'Neighborhood families':'Local '+offer.title.replace(/ worker| assistant| aide| attendant/i,'')}
 Hourly wage: ${money(offer.hourlyWage)}
@@ -404,25 +358,21 @@ function finishJobOffer(id:string){const next=takePartTimeJob(life,id);if(next!=
    if(kind==='decline'){const occupation=getOccupation(life),sameYear=occupation.fullTimeApplicationAge===life.age,failed=sameYear?occupation.failedApplicationIds??[]:[],declined=sameYear?occupation.declinedOfferIds??[]:[];setLife({...life,occupation:{...occupation,fullTimeApplicationAge:life.age,failedApplicationIds:failed,declinedOfferIds:[...new Set([...declined,vacancy.id])]}});setDirty(true);setEvent(null);setNoticeTitle('Offer declined');setNoticeIcon(careerEmoji(vacancy));setNotice(`You declined ${vacancy.employer}'s offer for the ${vacancy.title} position.`);return;}
    setEvent(null);
   }
-  function turnOff() { setMode('off'); closeModal(); setMenu(false); }
+  function turnOff() { setMode('off'); closeModal(); }
   function restart() { setLife(previous => restartLife(previous)); setDirty(true); setGamePage('Life'); closeModal(); }
-  function powerOn() { const saved = store.lives.find(saved => saved.id === store.activeId); setLife(structuredClone(saved ?? blankLife())); setDirty(!saved); setWindows(createDesktopWindows(bounds)); setMode('login'); }
-  function about() { setMenu(false); setNoticeTitle('About Life.exe');setNoticeIcon('ℹ️'); setNotice('Life.exe — Luna edition. Intranet Explorer is for careers, education, finances, activities, and other life services. My Life is your character overview and statistics monitor. Messenger is for relationships. Yearly life events appear in pop-ups. Command Prompt records your story. Saves are stored locally in this browser. The date advances once per life year; the world rules remain fixed.'); }
+  function powerOn() { const saved = store.lives.find(saved => saved.id === store.activeId); setLife(structuredClone(saved ?? blankLife())); setDirty(!saved); setMode('login'); }
   const dialogTitle = detailProfileId ? 'Profile' : notice ? noticeTitle : danceOpen ? 'School dance' : result ? result.title : modal === 'schedule' ? 'Schedule' : modal === 'delete' ? 'Delete saved life' : modal === 'new' ? '🌱 New Life' : modal === 'power' ? 'Life options' : modal === 'restart' ? 'Restart current life' : modal === 'quit' ? 'End session' : event?.title ?? 'Life event';
   const dismissibleEvent=Boolean(!['Salary negotiation','Job interview'].includes(event?.category??'')&&!event?.mustChoose&&event?.choices.some(choice=>/^Nevermind\b/i.test(choice.label)));
   const singleAcknowledgePopup=Boolean(notice||result||event?.acknowledge&&!event.mustChoose||modal==='schedule'||danceOpen&&danceOutcome&&!danceOutcome.retry);
   const dismissiblePopup=Boolean(detailProfileId||dismissibleEvent||singleAcknowledgePopup||danceOpen||['new','restart','delete','power','quit'].includes(modal??''));
   function dismissPopup(){if(result){finishResult();return;}if(event?.acknowledge){choose(event.choices[0],0);return;}const nevermind=event?.choices.findIndex(choice=>/^Nevermind\b/i.test(choice.label))??-1;if(event&&nevermind>=0){choose(event.choices[nevermind],nevermind);return;}closeModal();}
 
-  return <div className={'dark-life-app '+(mode !== 'desktop' ? 'session-screen' : '')}>
-    {mode === 'desktop' ? <DarkGameShell
+  return <div className={'dark-life-app '+(mode !== 'game' ? 'session-screen' : '')}>
+    {mode === 'game' ? <DarkGameShell
       life={life}
       page={gamePage}
       setPage={setGamePage}
       ageBlocked={ageBlocked}
-      feedRef={feedRef}
-      profileId={messengerProfile}
-      profileVersion={profileVersion}
       onNewLife={showNewLife}
       onLoadLife={logOff}
       onRestartLife={()=>setModal('restart')}
@@ -449,7 +399,7 @@ function finishJobOffer(id:string){const next=takePartTimeJob(life,id);if(next!=
       <TitleBar title={dialogTitle} icon={modal === 'power' || modal === 'quit' ? 'power' : modal === 'restart' ? 'restart' : modal === 'new' ? 'new' : 'document'}/>
       {detailProfileId?<div className="modal-content"><ConfirmationProfile life={life} id={detailProfileId} flat onViewProfile={setDetailProfileId}/></div>:notice ? <>
         <div className="modal-content"><div className="information-content centered-popup-copy"><h2>{popupHeading(noticeIcon,noticeTitle)}</h2><p style={{whiteSpace:'pre-line'}}>{notice}</p></div>{noticeReason&&<dl className="event-detail-list"><div><dt>Reason</dt><dd>{noticeReason}</dd></div></dl>}{noticeMeter&&<div className="result-reaction"><strong>{noticeMeter.label}</strong><div className="result-reaction-track" role="progressbar" aria-label={noticeMeter.label} aria-valuenow={noticeMeter.value} aria-valuemin={0} aria-valuemax={100}><div style={{width:`${noticeMeter.value}%`,background:barColor(noticeMeter.value)}}/></div></div>}</div>
-      </> : modal === 'schedule' ? <SchedulePanel life={life} onClose={closeModal} onNavigate={page=>{closeModal();setGamePage(page==='Work'?'Careers':'Education');}}/> : danceOpen ? <SchoolDancePanel life={life} outcome={danceOutcome} onResolve={resolveDance} onRetry={()=>setDanceOutcome(null)} onClose={closeModal}/> : result ? <><div className="modal-content"><div className="popup-message centered-popup-copy"><h2>{popupHeading(result.icon,result.title)}</h2><p className="event-description">{result.text}</p></div>{result.meter && <div className="result-reaction"><strong>{result.meter.label}</strong><div className="result-reaction-track" role="progressbar" aria-label={result.meter.label} aria-valuenow={result.meter.value} aria-valuemin={0} aria-valuemax={100}><div style={{width:`${result.meter.value}%`,background:barColor(result.meter.value)}}/></div></div>}{result.bars?.map(bar=><div className="result-reaction" key={bar.label}><strong>{bar.label}</strong><div className="result-reaction-track" role="progressbar" aria-label={bar.label} aria-valuenow={bar.value} aria-valuemin={0} aria-valuemax={100}><div style={{width:`${bar.value}%`,background:barColor(bar.value)}}/></div></div>)}</div></> : modal === 'delete' ? <>
+      </> : modal === 'schedule' ? <SchedulePanel life={life} onClose={closeModal} onNavigate={page=>{closeModal();setGamePage(page==='Work'?'Careers':'Education');}}/> : danceOpen ? <SchoolDancePanel life={life} outcome={danceOutcome} onResolve={resolveDance} onRetry={()=>setDanceOutcome(null)}/> : result ? <><div className="modal-content"><div className="popup-message centered-popup-copy"><h2>{popupHeading(result.icon,result.title)}</h2><p className="event-description">{result.text}</p></div>{result.meter && <div className="result-reaction"><strong>{result.meter.label}</strong><div className="result-reaction-track" role="progressbar" aria-label={result.meter.label} aria-valuenow={result.meter.value} aria-valuemin={0} aria-valuemax={100}><div style={{width:`${result.meter.value}%`,background:barColor(result.meter.value)}}/></div></div>}{result.bars?.map(bar=><div className="result-reaction" key={bar.label}><strong>{bar.label}</strong><div className="result-reaction-track" role="progressbar" aria-label={bar.label} aria-valuenow={bar.value} aria-valuemin={0} aria-valuemax={100}><div style={{width:`${bar.value}%`,background:barColor(bar.value)}}/></div></div>)}</div></> : modal === 'delete' ? <>
         <div className="modal-content"><h2>Delete {deleteTarget?.name}'s life?</h2><p>This permanently deletes this saved life from this device. This cannot be undone.</p></div><div className="dialog-actions"><button className="classic-button" onClick={deleteCharacter} disabled={!deleteTarget}>Delete life</button></div>
       </> : modal === 'power' ? <>
         <div className="power-content"><h2>Life options</h2><div className="power-options"><button onClick={() => saveCurrent(true)}><Icon kind="save"/><span>Save Life</span></button><button onClick={() => dirty ? setModal('quit') : turnOff()}><Icon kind="logoff"/><span>End Session</span></button><button onClick={() => setModal('restart')}><Icon kind="restart"/><span>Restart Life</span></button></div><p>{dirty ? 'You have unsaved changes.' : 'Your current life is saved.'}</p></div>

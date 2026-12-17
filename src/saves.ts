@@ -2,20 +2,29 @@ import {schoolActivities} from './schoolActivityCatalog.ts';
 import { resetFamily, birthIntroduction, type Family } from './family.ts';
 import type { Entry, Stats, LifeEvent, PlayerHiddenStats } from './data';
 import {initialPlayerHiddenStats} from './characterStats.ts';
-import type { LifeMail, PendingLifeEvent } from './mail';
+import type { PendingLifeEvent } from './mail';
+import {getOccupation,libraryJob,withOccupationJobs} from './occupation.ts';
 import type { RelationshipRecord } from './relationships';
 import type { Occupation } from './occupation';
-import type { SocialPage } from './social';
-import { cityById, resolveCity, US_SNAPSHOT } from './catalogs/us/index.ts';
+import { cityById, US_SNAPSHOT } from './catalogs/us/index.ts';
 import {majors} from './catalogs/us/education.ts';
 import type {StudentLoan} from './studentLoans.ts';
 
 export type Sexuality = 'Straight' | 'Bisexual' | 'Gay';
 export type SexualEncounter={age:number;partnerId:string;action?:'Hook up'|'Make love';scenario:number;pairing?:'male-female'|'female-male'|'male-male';protection:'condom'|'none'|'withdrawal';pregnancyRisk:boolean;pregnancyTarget?:'player'|'npc';stdRisk:boolean;birthControlClaimed?:boolean;birthControlEffective?:boolean;withdrawalSucceeded?:boolean};
-export type Life = { sexualEncounters?:SexualEncounter[]; studentLoan?:StudentLoan; lastHighSchoolGrades?:number; activityActions?:{age:number;ids:Array<'book'|'walk'>}; sexuality?:Sexuality; id: string; name: string; firstName?: string; lastName?: string; city: string; locationId?: string; catalogSnapshotId?: string; age: number; birthYear: number; balance: number; stats: Stats; hiddenStats:PlayerHiddenStats; log: Entry[]; social?: SocialPage; inbox?: LifeMail[]; pendingEvent?: PendingLifeEvent; occupation?: Occupation; family?: Family; relationships?: Record<string, RelationshipRecord> };
+export type Life = { sexualEncounters?:SexualEncounter[]; studentLoan?:StudentLoan; lastHighSchoolGrades?:number; activityActions?:{age:number;ids:Array<'book'|'walk'>}; sexuality?:Sexuality; id: string; name: string; firstName?: string; lastName?: string; city: string; locationId?: string; catalogSnapshotId?: string; age: number; birthYear: number; balance: number; stats: Stats; hiddenStats:PlayerHiddenStats; log: Entry[]; pendingEvent?: PendingLifeEvent; occupation?: Occupation; family?: Family; relationships?: Record<string, RelationshipRecord> };
 export type SaveStore = { version: 2; activeId: string | null; lives: Life[] };
 export type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
 export const SAVE_KEY = 'life.exe.saves.v3';
+
+// A local development reset is opt-in and runs once per browser storage area.
+export function resetLocalSavesOnce(storage:Pick<Storage,'getItem'|'setItem'|'removeItem'>,request:string|undefined){
+  const marker=SAVE_KEY+'.reset';
+  if(!request||storage.getItem(marker)===request)return;
+  storage.removeItem(SAVE_KEY);
+  storage.removeItem(SAVE_KEY+'.backup');
+  storage.setItem(marker,request);
+}
 export function clearPrototypeSaves(storage: Pick<Storage, 'removeItem'>): void {
   storage.removeItem('life.exe.saves.v1');
   storage.removeItem('life.exe.saves.v1.backup');
@@ -68,12 +77,6 @@ function validLife(value: unknown): value is Life {
     }
     if (family.gender !== undefined && !['Male','Female'].includes(family.gender as string) || family.planned !== undefined && typeof family.planned !== 'boolean') return false;
   }
-  if (value.social !== undefined) {
-    const social = value.social;
-    if (!object(social) || typeof social.created !== 'boolean' || !Number.isSafeInteger(social.followers) || (social.followers as number) < 0 || !Array.isArray(social.posts)) return false;
-    if (!social.posts.every(post => object(post) && Number.isInteger(post.age) && (post.age as number) >= 0 && (post.age as number) <= (value.age as number) && ['Life update', 'Hobby', 'Photo'].includes(post.kind as string) && typeof post.text === 'string' && Number.isSafeInteger(post.gained) && (post.gained as number) >= 0)) return false;
-    if (!social.created && ((social.followers as number) !== 0 || social.posts.length !== 0)) return false;
-  }
   if (value.relationships !== undefined) {
     if (!object(value.relationships) || Array.isArray(value.relationships)) return false;
     for (const [id, record] of Object.entries(value.relationships)) {
@@ -123,17 +126,6 @@ function validLife(value: unknown): value is Life {
     if (school !== null && (!object(school) || typeof school.name !== 'string' || !['Primary school', 'Middle school', 'Secondary school', 'University'].includes(school.level as string) || !startAge(school.startAge) || !Number.isInteger(school.duration) || (school.duration as number) < 1 || (school.duration as number) > 20 || !percentage(school.grades) || !percentage(school.popularity) || school.yearActions !== undefined && (!Array.isArray(school.yearActions) || new Set(school.yearActions).size !== school.yearActions.length || !school.yearActions.every(action => ['Study harder','Study hard','Join an activity','Change schools','Drop out','Nurse','Skip school','School dance'].includes(action as string))))) return false;
   }
   if (value.pendingEvent !== undefined && (!object(value.pendingEvent) || value.pendingEvent.age !== value.age || !validEvent(value.pendingEvent.event) || value.pendingEvent.queue !== undefined && (!Array.isArray(value.pendingEvent.queue) || !value.pendingEvent.queue.every(validEvent)))) return false;
-  if (value.inbox !== undefined) {
-    if (!Array.isArray(value.inbox)) return false;
-    const ids = new Set<string>();
-    for (const mail of value.inbox) {
-      if (!object(mail) || typeof mail.id !== 'string' || !mail.id || ids.has(mail.id) || !Number.isInteger(mail.age) || (mail.age as number) < 0 || (mail.age as number) > (value.age as number) || typeof mail.sender !== 'string' || typeof mail.read !== 'boolean' || !object(mail.event)) return false;
-      ids.add(mail.id);
-      const event = mail.event;
-      if (!validEvent(event) || mail.archived !== undefined && typeof mail.archived !== 'boolean' || mail.archived === true && mail.decision === undefined) return false;
-      if (mail.decision !== undefined && (!Number.isInteger(mail.decision) || (mail.decision as number) < 0 || (mail.decision as number) >= event.choices.length)) return false;
-    }
-  }
   return validStatsBlock(stats)
     && Array.isArray(value.log) && value.log.every(entry => object(entry) && Number.isInteger(entry.age) && (entry.age as number) >= 0 && (entry.age as number) <= (value.age as number) && typeof entry.tag === 'string' && typeof entry.text === 'string');
 }
@@ -143,6 +135,15 @@ export function parseStore(raw: string | null): SaveStore {
   if (!object(value) || value.version !== 2 || !Array.isArray(value.lives) || !value.lives.every(validLife)) throw new Error('The saved character file could not be read.');
   const ids = value.lives.map(life => life.id);
   if (new Set(ids).size !== ids.length || !(value.activeId === null || typeof value.activeId === 'string' && ids.includes(value.activeId))) throw new Error('The saved character file is inconsistent.');
+  for(const life of value.lives as Array<Life & {inbox?:unknown;social?:unknown}>){
+    // Older lives sometimes recorded their first job only in an accepted offer.
+    if(!life.occupation&&Array.isArray(life.inbox)){
+      const offer=life.inbox.find(item=>object(item)&&object(item.event)&&item.event.category==='Job offer'&&item.decision===0&&Number.isInteger(item.age)&&(item.age as number)>=0&&(item.age as number)<=life.age);
+      if(offer)life.occupation=withOccupationJobs(getOccupation(life),[libraryJob(offer.age)]);
+    }
+    delete life.inbox;
+    delete life.social;
+  }
   return value as SaveStore;
 }
 export function loadStore(storage: StorageLike): SaveStore { return parseStore(storage.getItem(SAVE_KEY)); }
@@ -161,6 +162,6 @@ export function persistStore(storage: StorageLike, store: SaveStore): void {
 }
 export function restartLife(life: Life): Life {
   const family = life.family ? resetFamily(life.family) : undefined;
-  return { ...life, family, age: 0, balance: 0, sexualEncounters:undefined, studentLoan:undefined, lastHighSchoolGrades:undefined, activityActions:undefined, social: undefined, inbox: undefined, pendingEvent: undefined, occupation: undefined, relationships: undefined, stats: life.family ? { ...life.family.birthStats } : { Health: 94, Happiness: 82, Appearance:68, Intelligence: 76 }, hiddenStats:life.family?{...life.family.birthHiddenStats}:{...initialPlayerHiddenStats}, log: [{ age: 0, tag: 'LIFE', text: birthIntroduction(life.name, life.city, family) }] };
+  return { ...life, family, age: 0, balance: 0, sexualEncounters:undefined, studentLoan:undefined, lastHighSchoolGrades:undefined, activityActions:undefined, pendingEvent: undefined, occupation: undefined, relationships: undefined, stats: life.family ? { ...life.family.birthStats } : { Health: 94, Happiness: 82, Appearance:68, Intelligence: 76 }, hiddenStats:life.family?{...life.family.birthHiddenStats}:{...initialPlayerHiddenStats}, log: [{ age: 0, tag: 'LIFE', text: birthIntroduction(life.name, life.city, family) }] };
 }
 export function lifeDate(life: Life): string { return `01/01/${life.birthYear + life.age}`; }

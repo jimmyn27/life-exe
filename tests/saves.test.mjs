@@ -1,8 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SAVE_KEY, clearPrototypeSaves, emptyStore, parseStore, persistStore, loadStore, upsertLife, restartLife, lifeDate } from '../src/saves.ts';
-import { eventForAge } from '../src/lifeEvents.ts';
-import {childhoodEventPools} from '../src/childhoodEvents.ts';
+import { SAVE_KEY, resetLocalSavesOnce, clearPrototypeSaves, emptyStore, parseStore, persistStore, loadStore, upsertLife, restartLife, lifeDate } from '../src/saves.ts';
 
 const life = (id = 'alex') => ({ id, name: id, city: 'Toronto', age: 18, birthYear: 2000, balance: 2450, stats:{Health:94,Happiness:82,Appearance:68 ,Intelligence:76},hiddenStats:{Athleticism:50,Charisma:68 ,Creativity:50,Discipline:50,Fertility:50,Karma:50},log: [{ age: 0, tag: 'LIFE', text: 'Born in Toronto.' }] });
 function storage() { const values = new Map(); return { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) }; }
@@ -65,18 +63,33 @@ test('inconsistent and out-of-range save data is rejected', () => {
   ]) assert.throws(() => parseStore(JSON.stringify(invalid)));
 });
 
-test('life dates and authored youth milestones remain available without recurring adult events', () => {
+test('local cleanup clears old saves once and preserves future saves and unrelated data',()=>{
+  const values=new Map([[SAVE_KEY,'old'],[SAVE_KEY+'.backup','backup'],['other','keep']]);
+  const disk={getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)};
+  resetLocalSavesOnce(disk,undefined);
+  assert.equal(values.get(SAVE_KEY),'old');
+  resetLocalSavesOnce(disk,'cleanup');
+  assert.equal(loadStore(disk).lives.length,0);
+  assert.equal(values.has(SAVE_KEY+'.backup'),false);
+  assert.equal(values.get('other'),'keep');
+  persistStore(disk,upsertLife(emptyStore(),life()));
+  resetLocalSavesOnce(disk,'cleanup');
+  assert.equal(loadStore(disk).lives[0].id,'alex');
+});
+
+test('retired data drops on load while accepted jobs and memories survive',()=>{
+  const old={...life(),age:21,social:{created:true},inbox:[{age:20,event:{category:'Job offer'},decision:0}]};
+  const migrated=parseStore(JSON.stringify(upsertLife(emptyStore(),old))).lives[0];
+  assert.equal('social' in migrated,false);
+  assert.equal('inbox' in migrated,false);
+  assert.equal(migrated.occupation.job.position,'Library assistant');
+  assert.equal(migrated.occupation.job.startAge,20);
+  assert.deepEqual(migrated.log,old.log);
+  assert.deepEqual(parseStore(JSON.stringify(upsertLife(emptyStore(),migrated))).lives[0],migrated);
+});
+
+test('life dates follow the character birth year', () => {
   assert.equal(lifeDate({ ...life(), age: 19 }), '01/01/2019');
-  for (let age = 0; age < 18; age++) {
-    const event = eventForAge(age);
-    assert.ok(event.title && event.choices.length);
-    assert.ok(event.choices.every(choice => choice.label && choice.outcome));
-  }
-  assert.ok(childhoodEventPools[1].some(event=>event.title===eventForAge(1).title));
-  assert.equal(eventForAge(8).title, 'Choosing a hobby');
-  assert.equal(eventForAge(14).title, 'Starting high school');
-  assert.equal(eventForAge(18),undefined);
-  assert.equal(eventForAge(80),undefined);
 });
 
  test('first and last names persist separately and survive restart', () => {
